@@ -36,12 +36,13 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
       y, m0, k,
       min: done.reduce((s, e) => s + e.duration_minutes, 0),
       credit: list.filter(e => !e.planned && isCredit(e.category)).reduce((s, e) => s + e.duration_minutes, 0),
-      plan: list.filter(e => e.planned).reduce((s, e) => s + e.duration_minutes, 0),
+      plan: list.filter(e => e.planned && e.category === 'ministry').reduce((s, e) => s + e.duration_minutes, 0),
+      planC: list.filter(e => e.planned && e.category !== 'ministry').reduce((s, e) => s + e.duration_minutes, 0),
       days: new Set(done.map(e => e.entry_date)).size,
     }
   }), [entries, sy])
   const total = months.reduce((s, m) => s + m.min, 0)
-  const planTotal = months.reduce((s, m) => s + m.plan, 0)
+  const planTotal = months.reduce((s, m) => s + m.plan + (includeCredit ? m.planC : 0), 0)
   const creditTotal = months.reduce((s, m) => s + m.credit, 0)
   const creditByCat = CATEGORIES.filter(c => isCredit(c.id)).map(c => ({
     ...c, min: entries.filter(e => !e.planned && e.category === c.id).reduce((s, e) => s + e.duration_minutes, 0),
@@ -49,7 +50,7 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
   const counted = total + (includeCredit ? creditTotal : 0)
   const recorded = months.filter(m => m.min > 0)
   const avg = recorded.length ? Math.round(total / recorded.length) : 0
-  const max = Math.max(60, ...months.map(m => m.min + m.credit + m.plan))
+  const max = Math.max(60, ...months.map(m => m.min + m.credit + m.plan + m.planC))
   const nowKey = todayKey().slice(0, 7)
   const tp = fmtParts(total)
 
@@ -98,7 +99,7 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
 
       <section className="mt-6 text-center">
         <p className="text-sm text-muted">年度傳道累計</p>
-        <p className="tnum mt-1 text-5xl font-bold text-caramel">{tp.h}<span className="mx-1 text-xl font-medium">小時</span>{tp.m > 0 && <>{tp.m}<span className="ml-1 text-xl font-medium">分</span></>}</p>
+        <p className="tnum mt-1 text-5xl font-bold text-sage-deep">{tp.h}<span className="mx-1 text-xl font-medium">小時</span>{tp.m > 0 && <>{tp.m}<span className="ml-1 text-xl font-medium">分</span></>}</p>
         <p className="tnum mt-2 text-sm text-muted">{recorded.length} 個月有紀錄{recorded.length > 0 && `・平均每月 ${fmtLong(avg)}`}</p>
       </section>
 
@@ -106,7 +107,7 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
         <section className="mt-6 rounded-2xl border border-line p-4">
           <div className="flex items-baseline justify-between">
             <p className="font-bold">折抵時數</p>
-            <p className="tnum font-bold text-sage-deep">{h1(creditTotal)} 小時</p>
+            <p className="tnum font-bold text-terracotta">{h1(creditTotal)} 小時</p>
           </div>
           <div className="tnum mt-2 flex gap-4 text-sm text-muted">
             {creditByCat.map(c => <span key={c.id}>{c.label} {h1(c.min)} 小時</span>)}
@@ -136,12 +137,12 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
         ) : goal ? (
           <>
             <div className="mt-3 flex items-baseline justify-between">
-              <span className="tnum"><b className="text-2xl text-caramel">{h1(counted)}</b><span className="text-muted"> / {goal} 小時</span></span>
+              <span className="tnum"><b className="text-2xl text-sage-deep">{h1(counted)}</b><span className="text-muted"> / {goal} 小時</span></span>
               <span className="tnum text-sm text-muted">{Math.floor(pct)}%</span>
             </div>
             <div className="mt-2 flex h-3 overflow-hidden rounded-full bg-paper">
               <div className="h-full bg-sage-deep" style={{ width: `${minPct}%` }} />
-              <div className="h-full bg-caramel-light" style={{ width: `${crPct}%` }} />
+              <div className="h-full bg-terracotta" style={{ width: `${crPct}%` }} />
               <div className="h-full bg-sage/40" style={{ width: `${planPct}%` }} />
             </div>
             <p className="tnum mt-2 text-sm leading-relaxed text-muted">
@@ -168,12 +169,13 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
                 className={`tnum h-8 text-left ${m.k === nowKey ? 'font-bold text-sage-deep' : 'text-muted'} ${m.k <= nowKey ? 'underline decoration-line decoration-dotted underline-offset-4' : ''}`}>{m.m0 + 1} 月</button>
               <div className="flex h-6 overflow-hidden rounded-md bg-card">
                 <div className={`h-full ${m.k === nowKey ? 'bg-sage-deep' : 'bg-sage'}`} style={{ width: `${(m.min / max) * 100}%` }} />
-                <div className="h-full bg-caramel-light/70" style={{ width: `${(m.credit / max) * 100}%` }} />
+                <div className="h-full bg-terracotta/80" style={{ width: `${(m.credit / max) * 100}%` }} />
                 <div className="h-full bg-sage/30" style={{ width: `${(m.plan / max) * 100}%` }} />
+                <div className="h-full bg-terracotta/25" style={{ width: `${(m.planC / max) * 100}%` }} />
               </div>
               <span className="tnum text-right">
-                {m.min || m.credit ? <><b className="font-semibold">{h1(m.min)}h</b>{m.credit ? <span className="ml-1 text-xs text-caramel-light">+{h1(m.credit)}</span> : <span className="ml-1.5 text-xs text-muted">{m.days}天</span>}</>
-                  : m.plan ? <span className="text-xs text-caramel-light">規劃 {h1(m.plan)}h</span>
+                {m.min || m.credit ? <><b className="font-semibold">{h1(m.min)}h</b>{m.credit ? <span className="ml-1 text-xs text-terracotta">+{h1(m.credit)}</span> : <span className="ml-1.5 text-xs text-muted">{m.days}天</span>}</>
+                  : m.plan || m.planC ? <span className="text-xs text-muted">規劃 {h1(m.plan + m.planC)}h</span>
                   : <span className="text-muted/60">{m.k > nowKey ? '' : '–'}</span>}
               </span>
             </div>
@@ -181,8 +183,8 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
         </div>
         <p className="mt-3 flex justify-end gap-4 text-xs text-muted">
           <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-sage" />傳道</span>
-          <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-caramel-light/70" />折抵</span>
-          <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-sage/30" />規劃</span>
+          <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-terracotta/80" />伯特利／其他</span>
+          <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-sage/30" /><i className="-ml-1 inline-block h-2.5 w-2.5 rounded-sm bg-terracotta/25" />規劃</span>
         </p>
         {loading && <p className="mt-3 text-center text-sm text-muted">讀取中…</p>}
         <button onClick={() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); setReport({ y: d.getFullYear(), m0: d.getMonth() }) }}

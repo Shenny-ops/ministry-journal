@@ -17,10 +17,16 @@ export function useEntries(from: string, to: string, version: number) {
   return { entries, loading, error, reload: load }
 }
 
-/** kind：'ministry' 已完成的傳道、'credit' 已完成的折抵、'planned' 規劃 */
-export function sumByDate(entries: Entry[], kind: 'ministry' | 'credit' | 'planned' = 'ministry'): Map<string, number> {
+/** kind：已完成的傳道／折抵，或規劃的傳道／折抵 */
+export function sumByDate(entries: Entry[], kind: 'ministry' | 'credit' | 'planMinistry' | 'planCredit' = 'ministry'): Map<string, number> {
   const map = new Map<string, number>()
-  const ok = (e: Entry) => kind === 'planned' ? e.planned : !e.planned && (kind === 'ministry' ? e.category === 'ministry' : e.category !== 'ministry')
+  const ok = (e: Entry) => {
+    const isM = e.category === 'ministry'
+    if (kind === 'ministry') return !e.planned && isM
+    if (kind === 'credit') return !e.planned && !isM
+    if (kind === 'planMinistry') return e.planned && isM
+    return e.planned && !isM
+  }
   for (const e of entries) if (ok(e)) map.set(e.entry_date, (map.get(e.entry_date) ?? 0) + e.duration_minutes)
   return map
 }

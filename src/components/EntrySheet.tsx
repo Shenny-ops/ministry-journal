@@ -69,7 +69,7 @@ export function EntrySheet({ open, date, editing, onClose, onSaved }: Props) {
     <>
       <Sheet open={open} onClose={onClose} title={editing ? '編輯紀錄' : future ? '規劃時間' : '新增時間'}>
         <div className="mb-3"><CategoryPicker value={cat} onChange={setCat} /></div>
-        {isCredit(cat) && <p className="-mt-1 mb-3 text-xs text-caramel-light">折抵時數會分開統計，不會加進傳道時數。</p>}
+        {isCredit(cat) && <p className="-mt-1 mb-3 text-xs text-terracotta">折抵時數會分開統計，不會加進傳道時數。</p>}
         <label className="mb-3 flex items-center justify-between gap-3">
           <span className="text-sm text-muted">日期</span>
           <input type="date" value={d} onChange={e => setD(e.target.value)}

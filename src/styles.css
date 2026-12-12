@@ -15,7 +15,8 @@
   --color-muted: #8C7A6B;         /* 次要文字 */
   --color-danger: #A0523D;
   --color-mustard: #D2A447;       /* 月曆：預計續訪的黃色點點 */
-  --color-terracotta: #B5654A;    /* 月曆：預計上課的陶色點點 */        /* 刪除（低飽和磚紅，不用鮮紅） */
+  --color-terracotta: #B5654A;    /* 伯特利／其他服務（折抵）、預計上課的點點 */
+  --color-terracotta-soft: #F2E0D8;        /* 刪除（低飽和磚紅，不用鮮紅） */
 
   --font-sans: "Inter", "Noto Sans TC", system-ui, -apple-system, sans-serif;
   --radius-xl: 0.875rem;

@@ -8,13 +8,14 @@ interface Props {
   selected: string
   totals: Map<string, number>
   planned: Map<string, number>
+  plannedCredit: Map<string, number>
   credit: Map<string, number>
   visitDays?: Set<string>
   studyDays?: Set<string>
   onSelect: (k: string) => void
 }
 
-export function Calendar({ year, month0, today, selected, totals, planned, credit, visitDays, studyDays, onSelect }: Props) {
+export function Calendar({ year, month0, today, selected, totals, planned, plannedCredit, credit, visitDays, studyDays, onSelect }: Props) {
   const all = calendarGrid(year, month0)
   const first = new Date(year, month0, 1).getDay()
   const dim = new Date(year, month0 + 1, 0).getDate()
@@ -32,12 +33,13 @@ export function Calendar({ year, month0, today, selected, totals, planned, credi
           const isSel = k === selected
           const total = totals.get(k)
           const plan = planned.get(k)
+          const planC = plannedCredit.get(k)
           const cr = credit.get(k)
           const rv = visitDays?.has(k)
           const st = studyDays?.has(k)
           return (
             <button key={k} onClick={() => onSelect(k)} aria-pressed={isSel}
-              aria-label={`${d.getMonth() + 1} 月 ${d.getDate()} 日${total ? `，已完成 ${fmtShort(total)}` : ''}${cr ? `，折抵 ${fmtShort(cr)}` : ''}${plan ? `，規劃 ${fmtShort(plan)}` : ''}${rv ? '，預計續訪' : ''}${st ? '，預計上課' : ''}`}
+              aria-label={`${d.getMonth() + 1} 月 ${d.getDate()} 日${total ? `，已完成 ${fmtShort(total)}` : ''}${cr ? `，折抵 ${fmtShort(cr)}` : ''}${plan ? `，規劃傳道 ${fmtShort(plan)}` : ''}${planC ? `，規劃折抵 ${fmtShort(planC)}` : ''}${rv ? '，預計續訪' : ''}${st ? '，預計上課' : ''}`}
               className={`flex h-[3.25rem] flex-col items-center justify-start pt-1 ${inMonth ? '' : 'opacity-35'}`}>
               <span className="relative">
               <span className={`tnum grid h-8 w-8 place-items-center rounded-full text-[0.95rem]
@@ -51,9 +53,7 @@ export function Calendar({ year, month0, today, selected, totals, planned, credi
                 </span>
               )}
               </span>
-              {total ? <span className="tnum mt-0.5 text-[0.7rem] font-semibold leading-none text-caramel">{fmtShort(total)}{cr ? <i className="ml-0.5 inline-block h-1.5 w-1.5 rounded-full bg-sage align-middle" /> : null}</span>
-                : cr ? <span className="tnum mt-0.5 text-[0.7rem] font-semibold leading-none text-sage-deep">{fmtShort(cr)}</span>
-                : plan ? <span className="tnum mt-0.5 rounded border border-dashed border-caramel-light/70 px-0.5 text-[0.65rem] leading-tight text-caramel-light">{fmtShort(plan)}</span> : null}
+              <CellLabel total={total} cr={cr} plan={plan} planC={planC} />
             </button>
           )
         })}
@@ -61,10 +61,28 @@ export function Calendar({ year, month0, today, selected, totals, planned, credi
       <p className="mt-1 flex flex-wrap justify-end gap-x-3 gap-y-1 text-[0.7rem] text-muted">
         <span className="flex items-center gap-1"><i className="inline-block h-[7px] w-[7px] rounded-full bg-mustard" />續訪</span>
         <span className="flex items-center gap-1"><i className="inline-block h-[7px] w-[7px] rounded-full bg-terracotta" />上課</span>
-        <span><b className="font-semibold text-caramel">1h</b> 傳道</span>
-        <span><b className="font-semibold text-sage-deep">1h</b> 折抵</span>
-        <span><span className="rounded border border-dashed border-caramel-light/70 px-0.5 text-caramel-light">1h</span> 規劃</span>
+        <span><b className="font-semibold text-sage-deep">1h</b> 傳道</span>
+        <span><b className="font-semibold text-terracotta">1h</b> 伯特利／其他</span>
+        <span><span className="rounded border border-dashed border-muted/60 px-0.5 text-muted">1h</span> 規劃</span>
       </p>
     </div>
+  )
+}
+
+/** 日期下方的時數：綠色＝傳道、陶色＝伯特利／其他服務；虛線框＝規劃。同一天還有其他種類就加一個小點 */
+function CellLabel({ total, cr, plan, planC }: { total?: number; cr?: number; plan?: number; planC?: number }) {
+  const items = [
+    total ? { min: total, cls: 'font-semibold text-sage-deep', dot: 'bg-sage-deep', dashed: false } : null,
+    cr ? { min: cr, cls: 'font-semibold text-terracotta', dot: 'bg-terracotta', dashed: false } : null,
+    plan ? { min: plan, cls: 'border-sage-deep/80 text-sage-deep', dot: 'bg-sage', dashed: true } : null,
+    planC ? { min: planC, cls: 'border-terracotta/80 text-terracotta', dot: 'bg-terracotta/60', dashed: true } : null,
+  ].filter(Boolean) as { min: number; cls: string; dot: string; dashed: boolean }[]
+  if (!items.length) return null
+  const [first, ...rest] = items
+  return (
+    <span className="mt-0.5 flex items-center gap-0.5">
+      <span className={`tnum leading-tight ${first.dashed ? 'rounded border border-dashed px-0.5 text-[0.65rem]' : 'text-[0.7rem] leading-none'} ${first.cls}`}>{fmtShort(first.min)}</span>
+      {rest.slice(0, 2).map((r, i) => <i key={i} className={`inline-block h-1.5 w-1.5 rounded-full ${r.dot}`} />)}
+    </span>
   )
 }

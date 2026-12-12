@@ -115,7 +115,7 @@ export function ReportSheet({ open, initial, userId, onClose, onChanged }: Props
             className="h-10 w-40 rounded-lg border border-line bg-white/60 px-3 text-right" />
         </Row>
         <Row label="月份"><span className="tnum">{m.y} 年 {m.m0 + 1} 月</span></Row>
-        <Row label="時間"><b className="tnum text-lg text-caramel">{ministry ? fmtLong(ministry) : '0 小時'}</b></Row>
+        <Row label="時間"><b className="tnum text-lg text-sage-deep">{ministry ? fmtLong(ministry) : '0 小時'}</b></Row>
         <Row label="聖經學生">
           <div className="flex items-center gap-1">
             <button onClick={() => changeStudies(studies - 1)} aria-label="減少聖經學生" className="grid h-10 w-10 place-items-center rounded-lg text-caramel active:bg-beige/50"><Minus size={18} /></button>
@@ -126,7 +126,7 @@ export function ReportSheet({ open, initial, userId, onClose, onChanged }: Props
         <p className="pb-2 text-right text-xs text-muted">
           {manual === null ? `自動計算：這個月有上課紀錄的學生 ${auto} 位` : <>已手動調整（自動計算是 {auto} 位）・<button onClick={() => changeStudies(null)} className="text-sage-deep underline">改回自動</button></>}
         </p>
-        <Row label="備註"><span className="text-sm text-sage-deep">{note}</span></Row>
+        <Row label="備註"><span className="text-sm text-terracotta">{note}</span></Row>
       </div>
       <p className="mt-2 text-xs leading-relaxed text-muted">時間只算這個月已完成的傳道，規劃的不算；折抵時數放在備註。</p>
 

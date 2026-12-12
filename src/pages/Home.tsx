@@ -23,8 +23,9 @@ import { friendlyError } from '../lib/errors'
 const sum = (list: Entry[]) => list.reduce((s, e) => s + e.duration_minutes, 0)
 
 function Tag({ e }: { e: Entry }) {
-  if (e.planned) return <span className="shrink-0 rounded border border-dashed border-caramel-light px-1.5 text-xs text-caramel-light">規劃</span>
-  if (isCredit(e.category)) return <span className="shrink-0 rounded bg-sage-soft px-1.5 text-xs text-sage-deep">{catLabel(e.category)}</span>
+  const credit = isCredit(e.category)
+  if (e.planned) return <span className={`shrink-0 rounded border border-dashed px-1.5 text-xs ${credit ? 'border-terracotta/70 text-terracotta' : 'border-sage-deep/70 text-sage-deep'}`}>規劃{credit ? `・${catLabel(e.category).replace('服務', '')}` : '・傳道'}</span>
+  if (credit) return <span className="shrink-0 rounded bg-terracotta-soft px-1.5 text-xs text-terracotta">{catLabel(e.category)}</span>
   return null
 }
 
@@ -51,7 +52,8 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
   const { entries, error } = useEntries(toKey(grid[0]), toKey(grid[41]), version)
   const totals = useMemo(() => sumByDate(entries, 'ministry'), [entries])
   const creditTotals = useMemo(() => sumByDate(entries, 'credit'), [entries])
-  const plannedTotals = useMemo(() => sumByDate(entries, 'planned'), [entries])
+  const plannedTotals = useMemo(() => sumByDate(entries, 'planMinistry'), [entries])
+  const plannedCreditTotals = useMemo(() => sumByDate(entries, 'planCredit'), [entries])
 
   const mk = monthKey(view.y, view.m0)
   const monthEntries = entries.filter(e => e.entry_date.startsWith(mk))
@@ -61,7 +63,8 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
   const monthCredit = CATEGORIES.filter(c => isCredit(c.id))
     .map(c => ({ ...c, min: sum(monthEntries.filter(e => !e.planned && e.category === c.id)) }))
     .filter(c => c.min > 0)
-  const monthPlan = sum(monthEntries.filter(e => e.planned))
+  const monthPlan = sum(monthEntries.filter(e => e.planned && e.category === 'ministry'))
+  const monthPlanCredit = sum(monthEntries.filter(e => e.planned && e.category !== 'ministry'))
 
   const dayEntries = entries.filter(e => e.entry_date === selected)
   const dayMin = sum(dayEntries.filter(e => !e.planned && e.category === 'ministry'))
@@ -179,7 +182,7 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
       {/* 月曆 */}
       <section className="mt-2">
         <Calendar year={view.y} month0={view.m0} today={today} selected={selected}
-          totals={totals} credit={creditTotals} planned={plannedTotals}
+          totals={totals} credit={creditTotals} planned={plannedTotals} plannedCredit={plannedCreditTotals}
           visitDays={new Set(visitMap.keys())} studyDays={new Set(studyMap.keys())} onSelect={selectDay} />
       </section>
 
@@ -188,9 +191,9 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
         <div className="flex items-start justify-between gap-2">
           <h2 className="font-bold">{labelDayLong(selected)}</h2>
           <span className="tnum shrink-0 text-right leading-tight">
-            {dayMin > 0 && <b className="font-bold text-caramel">{fmtLong(dayMin)}</b>}
-            {dayCredit > 0 && <span className="block text-xs text-sage-deep">折抵 {fmtLong(dayCredit)}</span>}
-            {dayPlan > 0 && <span className="block text-xs text-caramel-light">規劃 {fmtLong(dayPlan)}</span>}
+            {dayMin > 0 && <b className="font-bold text-sage-deep">{fmtLong(dayMin)}</b>}
+            {dayCredit > 0 && <span className="block text-xs text-terracotta">折抵 {fmtLong(dayCredit)}</span>}
+            {dayPlan > 0 && <span className="block text-xs text-muted">規劃 {fmtLong(dayPlan)}</span>}
           </span>
         </div>
 
@@ -199,10 +202,10 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
             <div className="mb-3"><CategoryPicker value={quickCat} onChange={setQuickCat} /></div>
             <DurationInput value={quick} onChange={setQuick} />
             <button onClick={quickSave} disabled={!quick || quickBusy}
-              className={`mt-3 h-12 w-full rounded-xl font-bold text-white disabled:opacity-40 ${quickCat === 'ministry' ? 'bg-sage-deep' : 'bg-caramel-light'}`}>
+              className={`mt-3 h-12 w-full rounded-xl font-bold text-white disabled:opacity-40 ${quickCat === 'ministry' ? 'bg-sage-deep' : 'bg-terracotta'}`}>
               {quick ? `記錄今天${quickCat === 'ministry' ? '' : catLabel(quickCat)} ${fmtLong(quick)}` : '選好時間後按這裡記錄'}
             </button>
-            {isCredit(quickCat) && <p className="mt-2 text-center text-xs text-caramel-light">折抵時數會分開統計，不會加進傳道時數</p>}
+            {isCredit(quickCat) && <p className="mt-2 text-center text-xs text-terracotta">折抵時數會分開統計，不會加進傳道時數</p>}
           </div>
         )}
 
@@ -215,7 +218,7 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
                     <Tag e={e} />
                     <span className="truncate text-muted">{e.notes || (isCredit(e.category) ? '' : '傳道')}</span>
                   </span>
-                  <span className={`tnum flex shrink-0 items-center gap-2 ${e.planned ? 'text-caramel-light' : 'font-semibold'}`}>{fmtLong(e.duration_minutes)}<Pencil size={14} className="text-caramel-light" /></span>
+                  <span className={`tnum flex shrink-0 items-center gap-2 ${isCredit(e.category) ? 'text-terracotta' : 'text-sage-deep'} ${e.planned ? 'opacity-80' : 'font-semibold'}`}>{fmtLong(e.duration_minutes)}<Pencil size={14} className="text-caramel-light" /></span>
                 </button>
                 {e.planned && e.entry_date <= today && (
                   <button onClick={() => markDone(e)} className="flex h-9 shrink-0 items-center gap-1 rounded-lg bg-sage-deep px-2.5 text-sm font-medium text-white"><Check size={15} />完成</button>
@@ -282,14 +285,15 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
         <div className="flex items-end justify-between">
           <div>
             <p className="text-xs font-medium tracking-wide text-caramel-light">本月傳道 This month</p>
-            <p className="tnum mt-1 text-3xl font-bold text-caramel">{mp.h}<span className="mx-1 text-base font-medium">小時</span>{mp.m}<span className="ml-1 text-base font-medium">分</span></p>
+            <p className="tnum mt-1 text-3xl font-bold text-sage-deep">{mp.h}<span className="mx-1 text-base font-medium">小時</span>{mp.m}<span className="ml-1 text-base font-medium">分</span></p>
           </div>
           <p className="tnum pb-1 text-muted">{activeDays} 天有紀錄</p>
         </div>
-        {(monthCredit.length > 0 || monthPlan > 0) && (
+        {(monthCredit.length > 0 || monthPlan > 0 || monthPlanCredit > 0) && (
           <div className="tnum mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3 text-sm">
-            {monthCredit.map(c => <span key={c.id} className="text-sage-deep">{c.label} {fmtLong(c.min)}</span>)}
-            {monthPlan > 0 && <span className="text-caramel-light">還有規劃 {fmtLong(monthPlan)}</span>}
+            {monthCredit.map(c => <span key={c.id} className="text-terracotta">{c.label} {fmtLong(c.min)}</span>)}
+            {monthPlan > 0 && <span className="text-sage-deep/80">規劃傳道 {fmtLong(monthPlan)}</span>}
+            {monthPlanCredit > 0 && <span className="text-terracotta/80">規劃伯特利／其他 {fmtLong(monthPlanCredit)}</span>}
           </div>
         )}
       </section>
@@ -306,7 +310,7 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
               <li key={e.id}>
                 <button onClick={() => setSheet({ open: true, editing: e })} className="flex w-full items-center justify-between gap-3 px-1 py-3 text-left">
                   <span className="flex min-w-0 items-center gap-2"><span className="tnum shrink-0">{labelDay(e.entry_date)}</span><Tag e={e} /><span className="truncate text-sm text-muted">{e.notes}</span></span>
-                  <span className="tnum shrink-0 font-semibold">{fmtLong(e.duration_minutes)}</span>
+                  <span className={`tnum shrink-0 font-semibold ${isCredit(e.category) ? 'text-terracotta' : 'text-sage-deep'}`}>{fmtLong(e.duration_minutes)}</span>
                 </button>
               </li>
             ))}

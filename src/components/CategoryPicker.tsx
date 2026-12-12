@@ -6,7 +6,7 @@ export function CategoryPicker({ value, onChange }: { value: Category; onChange:
       {CATEGORIES.map(c => (
         <button type="button" key={c.id} role="radio" aria-checked={value === c.id} onClick={() => onChange(c.id)}
           className={`h-10 rounded-lg text-sm font-medium ${value === c.id
-            ? c.id === 'ministry' ? 'bg-sage-deep text-white' : 'bg-caramel-light text-white'
+            ? c.id === 'ministry' ? 'bg-sage-deep text-white' : 'bg-terracotta text-white'
             : 'text-muted'}`}>
           {c.label}
         </button>
