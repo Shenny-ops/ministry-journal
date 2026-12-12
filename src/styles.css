@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+/* 設計系統：焦糖棕、焦糖淺棕、鼠尾草綠、米杏色 */
+@theme {
+  --color-caramel: #8A634B;       /* 主要文字強調、重要標題 */
+  --color-caramel-light: #B58A68; /* 次要資訊、圖示 */
+  --color-sage: #89917A;          /* 品牌色、選取、進度 */
+  --color-sage-deep: #6F7761;     /* 按鈕底色（白字需要較深一點才好讀） */
+  --color-sage-soft: #E3E6DC;     /* 今天的淡綠圓 */
+  --color-beige: #D9CBB5;         /* 柔和區塊 */
+  --color-paper: #FAF6EF;         /* App 背景 */
+  --color-card: #F3ECE1;          /* 卡片 */
+  --color-line: #E6DCCB;          /* 分隔線 */
+  --color-ink: #3F2E22;           /* 主要文字（深焦糖棕） */
+  --color-muted: #8C7A6B;         /* 次要文字 */
+  --color-danger: #A0523D;        /* 刪除（低飽和磚紅，不用鮮紅） */
+
+  --font-sans: "Inter", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.125rem;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    @apply bg-paper text-ink antialiased;
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+  input, textarea, select, button { font: inherit; color: inherit; }
+  input, textarea { font-size: 1rem; }
+  :focus-visible { outline: 2px solid var(--color-sage); outline-offset: 2px; }
+}
+
+.tnum { font-variant-numeric: tabular-nums; }
+.safe-b { padding-bottom: env(safe-area-inset-bottom); }
+.safe-t { padding-top: env(safe-area-inset-top); }
+
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.anim-sheet { animation: sheet-up .22s ease-out; }
+.anim-fade { animation: fade-in .18s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
