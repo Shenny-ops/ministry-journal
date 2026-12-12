@@ -3,10 +3,11 @@ import { ChevronLeft, ChevronRight, Plus, Pencil, Trash2, Search, BookOpen, MapP
 import { StudentSheet } from '../components/StudentSheet'
 import { SessionSheet } from '../components/SessionSheet'
 import { Confirm } from '../components/Sheet'
-import { deleteStudent, listSessions, listStudents, studentStatusLabel, STUDENT_STATUS, type Session, type Student, type StudentStatus } from '../data/students'
+import { deleteStudent, setSkip, listSessions, listStudents, studentStatusLabel, STUDENT_STATUS, type Session, type Student, type StudentStatus } from '../data/students'
 import { fromKey, labelDay, todayKey } from '../lib/dates'
 import { friendlyError } from '../lib/errors'
 import { useToast } from '../components/Toast'
+import { nextExpected, isRegular, upcoming } from '../lib/schedule'
 
 function nextText(k: string | null, today: string): { text: string; tone: string } {
   if (!k) return { text: '還沒排下次', tone: 'text-muted' }
@@ -43,8 +44,8 @@ export function Students({ version, bump, openId, setOpenId, onOpenContact }: Pr
     return students
       .filter(s => (status === 'all' || s.status === status) &&
         (!kw || [s.contact?.name, s.study_material, s.current_progress, s.notes, s.contact?.area].some(v => v?.toLowerCase().includes(kw))))
-      .sort((a, b) => (a.next_session_date ?? '9999').localeCompare(b.next_session_date ?? '9999') || (a.contact?.name ?? '').localeCompare(b.contact?.name ?? '', 'zh-Hant'))
-  }, [students, q, status])
+      .sort((a, b) => (nextExpected(a, today) ?? '9999').localeCompare(nextExpected(b, today) ?? '9999') || (a.contact?.name ?? '').localeCompare(b.contact?.name ?? '', 'zh-Hant'))
+  }, [students, q, status, today])
 
   const open = students.find(s => s.id === openId)
   if (openId && open) return <Detail student={open} onBack={() => setOpenId(null)} bump={bump} onOpenContact={onOpenContact} />
@@ -73,7 +74,7 @@ export function Students({ version, bump, openId, setOpenId, onOpenContact }: Pr
 
       <ul className="mt-3 divide-y divide-line">
         {list.map(s => {
-          const n = nextText(s.next_session_date, today)
+          const n = nextText(nextExpected(s, today), today)
           return (
             <li key={s.id}>
               <button onClick={() => setOpenId(s.id)} className="w-full py-3.5 text-left">
@@ -116,7 +117,16 @@ function Detail({ student: s, onBack, bump, onOpenContact }: { student: Student;
 
   useEffect(() => { listSessions(s.id).then(setSessions).catch(e => toast(friendlyError(e), 'error')) }, [s.id, ver, toast])
   const refresh = () => { setVer(v => v + 1); bump() }
-  const n = nextText(s.next_session_date, today)
+  const exp = nextExpected(s, today)
+  const n = nextText(exp, today)
+
+  const [skips, setSkips] = useState<string[]>(s.skip_dates ?? [])
+  useEffect(() => setSkips(s.skip_dates ?? []), [s.skip_dates])
+  const next4 = upcoming({ ...s, skip_dates: skips }, today, 4)
+  async function toggle(date: string, skipped: boolean) {
+    try { setSkips(await setSkip({ ...s, skip_dates: skips }, date, skipped)); bump(); toast(skipped ? '這次請假，之後照原本的節奏排課' : '已取消請假') }
+    catch (e) { toast(friendlyError(e), 'error') }
+  }
 
   async function remove() {
     try { await deleteStudent(s.id); toast('已刪除學生資料，續訪資料仍保留'); setConfirm(false); onBack(); bump() }
@@ -144,13 +154,31 @@ function Detail({ student: s, onBack, bump, onOpenContact }: { student: Student;
       </button>
 
       <section className="mt-3 divide-y divide-line">
-        <div className="flex justify-between gap-3 py-3"><span className="text-muted">下次上課</span><span className={`tnum ${n.tone}`}>{n.text}</span></div>
+        <div className="flex justify-between gap-3 py-3"><span className="text-muted">下次上課</span><span className="text-right"><span className={`tnum ${n.tone}`}>{n.text}</span>{exp && exp !== s.next_session_date && isRegular(s.frequency) && <span className="block text-xs text-muted">依{s.frequency}自動排</span>}</span></div>
         <Row label="目前進度" value={s.current_progress} />
         <Row label="教材" value={s.study_material} />
         <Row label="上課頻率" value={s.frequency} />
         <Row label="開始日期" value={labelDay(s.start_date)} />
         {s.notes && <div className="py-3"><p className="text-sm text-muted">備註</p><p className="mt-1 whitespace-pre-line">{s.notes}</p></div>}
       </section>
+
+      {isRegular(s.frequency) && next4.length > 0 && (
+        <section className="mt-5">
+          <h2 className="font-bold">接下來的上課 <span className="text-sm font-normal text-muted">{s.frequency}</span></h2>
+          <ul className="mt-2 divide-y divide-line rounded-2xl bg-card px-4">
+            {next4.map(u => (
+              <li key={u.date} className="flex items-center justify-between gap-3 py-2.5">
+                <span className={`tnum flex items-center gap-2 ${u.skipped ? 'text-muted' : ''}`}>
+                  <i className={`inline-block h-[7px] w-[7px] rounded-full ${u.skipped ? 'bg-beige' : 'bg-terracotta'}`} />
+                  {u.skipped ? <><s>{labelDay(u.date)}</s><span className="text-sm">請假</span></> : labelDay(u.date)}
+                </span>
+                <button onClick={() => toggle(u.date, !u.skipped)} className={`h-9 rounded-lg px-3 text-sm ${u.skipped ? 'text-sage-deep' : 'border border-line text-muted'}`}>{u.skipped ? '取消請假' : '請假'}</button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-xs text-muted">請假只會跳過那一次，之後照原本的節奏排課。要改上課的星期，到「編輯」修改下次上課日期。</p>
+        </section>
+      )}
 
       <section className="mt-5">
         <h2 className="font-bold">課程紀錄 <span className="tnum text-sm font-normal text-muted">{sessions.length} 次</span></h2>

@@ -3,7 +3,8 @@ import { Sheet, Confirm } from './Sheet'
 import { Field, inputCls, areaCls } from './Field'
 import { Trash2 } from './icons'
 import { createSession, deleteSession, updateSession, updateStudent, type Session, type Student } from '../data/students'
-import { todayKey } from '../lib/dates'
+import { labelDay, todayKey } from '../lib/dates'
+import { nextAfter } from '../lib/schedule'
 import { friendlyError } from '../lib/errors'
 import { useToast } from './Toast'
 
@@ -24,7 +25,7 @@ export function SessionSheet({ open, student, editing, onClose, onSaved }: { ope
     setId(crypto.randomUUID())
     setDate(editing?.session_date ?? todayKey()); setMaterial(editing?.material ?? student.study_material ?? '')
     setContent(editing?.content ?? ''); setProgress(editing?.progress ?? ''); setNotes(editing?.notes ?? '')
-    setNext(editing ? (student.next_session_date ?? '') : '')
+    setNext(editing ? (student.next_session_date ?? '') : (nextAfter(todayKey(), student.frequency) ?? ''))
   }, [open, editing, student])
 
   async function save() {
@@ -56,13 +57,13 @@ export function SessionSheet({ open, student, editing, onClose, onSaved }: { ope
       <Sheet open={open} onClose={onClose} title={editing ? '編輯課程紀錄' : '新增課程紀錄'}>
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-2">
-            <Field label="上課日期"><input type="date" value={date} max={todayKey()} onChange={e => setDate(e.target.value)} className={inputCls} /></Field>
+            <Field label="上課日期"><input type="date" value={date} max={todayKey()} onChange={e => { setDate(e.target.value); if (!editing && e.target.value) setNext(nextAfter(e.target.value, student.frequency) ?? next) }} className={inputCls} /></Field>
             <Field label="這次進度"><input value={progress} onChange={e => setProgress(e.target.value)} maxLength={100} placeholder={student.current_progress ? `上次：${student.current_progress}` : '例如：第 6 課'} className={inputCls} /></Field>
           </div>
           <Field label="使用教材"><input value={material} onChange={e => setMaterial(e.target.value)} maxLength={100} className={inputCls} /></Field>
           <Field label="本次學習內容"><textarea value={content} onChange={e => setContent(e.target.value)} maxLength={2000} rows={3} className={areaCls} /></Field>
           <Field label="備註"><textarea value={notes} onChange={e => setNotes(e.target.value)} maxLength={1000} rows={2} placeholder="例如：對復活的希望很感動" className={areaCls} /></Field>
-          <Field label="下次上課" hint="會更新到學生資料"><input type="date" value={next} onChange={e => setNext(e.target.value)} className={inputCls} /></Field>
+          <Field label="下次上課" hint={!editing && next && student.frequency && nextAfter(date, student.frequency) === next ? `依「${student.frequency}」自動排在 ${labelDay(next)}` : '會更新到學生資料'}><input type="date" value={next} onChange={e => setNext(e.target.value)} className={inputCls} /></Field>
         </div>
         <div className="mt-4 grid grid-cols-[1fr_2fr] gap-2">
           <button onClick={onClose} className="h-12 rounded-xl bg-card font-medium">取消</button>

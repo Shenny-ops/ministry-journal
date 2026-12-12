@@ -11,9 +11,10 @@ import { CATEGORIES, catLabel, isCredit, type Category } from '../lib/categories
 import { createEntry, listEntries, listRecent, updateEntry, type Entry } from '../data/entries'
 import { getReport } from '../data/reports'
 import { getBackupStatus } from '../data/backup'
-import { listDueContacts, type Contact } from '../data/contacts'
+import { listContacts, type Contact } from '../data/contacts'
 import { MapPin, BookOpen } from '../components/icons'
-import { listDueStudents, type Student } from '../data/students'
+import { listStudents, setSkip, type Student } from '../data/students'
+import { projectedDates } from '../lib/schedule'
 import { ReportSheet } from '../components/ReportSheet'
 import { FileText } from '../components/icons'
 import { useToast } from '../components/Toast'
@@ -42,8 +43,8 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
   const [reportOpen, setReportOpen] = useState(false)
   const [reportDue, setReportDue] = useState(false)
   const [backupDue, setBackupDue] = useState(false)
-  const [due, setDue] = useState<Contact[]>([])
-  const [dueStudents, setDueStudents] = useState<Student[]>([])
+  const [contacts, setContacts] = useState<Contact[]>([])
+  const [students, setStudents] = useState<Student[]>([])
   const lastMonth = useMemo(() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return { y: d.getFullYear(), m0: d.getMonth() } }, [])
 
   const grid = useMemo(() => calendarGrid(view.y, view.m0), [view])
@@ -81,9 +82,34 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
   }, [version, lastMonth])
 
   useEffect(() => {
-    listDueContacts(selected).then(setDue).catch(() => setDue([]))
-    listDueStudents(selected).then(setDueStudents).catch(() => setDueStudents([]))
-  }, [selected, version])
+    listContacts().then(setContacts).catch(() => setContacts([]))
+    listStudents().then(setStudents).catch(() => setStudents([]))
+  }, [version])
+
+  // 月曆點點：黃色＝預計續訪、陶色＝預計上課（固定頻率會自動往後排）
+  const gridFrom = toKey(grid[0]), gridTo = toKey(grid[41])
+  const studentIds = useMemo(() => new Set(students.filter(s => s.status === 'active').map(s => s.contact_id)), [students])
+  const visitMap = useMemo(() => {
+    const m = new Map<string, Contact[]>()
+    for (const c of contacts) if (c.status === 'active' && c.next_visit_date && !studentIds.has(c.id)) m.set(c.next_visit_date, [...(m.get(c.next_visit_date) ?? []), c])
+    return m
+  }, [contacts, studentIds])
+  const studyMap = useMemo(() => {
+    const m = new Map<string, Student[]>()
+    for (const st of students) for (const k of projectedDates(st, gridFrom, gridTo, today)) m.set(k, [...(m.get(k) ?? []), st])
+    return m
+  }, [students, gridFrom, gridTo, today])
+  const skippedStudents = useMemo(() => students.filter(st => projectedDates(st, selected, selected, today, true).length > 0), [students, selected, today])
+  const due = visitMap.get(selected) ?? []
+  const dueStudents = studyMap.get(selected) ?? []
+
+  async function toggleSkip(st: Student, skipped: boolean) {
+    try {
+      const next = await setSkip(st, selected, skipped)
+      setStudents(list => list.map(x => x.id === st.id ? { ...x, skip_dates: next } : x))
+      toast(skipped ? `${st.contact?.name} 這次請假，之後照原本的節奏排課` : '已取消請假')
+    } catch (e) { toast(friendlyError(e), 'error') }
+  }
 
   // 超過 30 天沒備份（從沒備份過就從開始使用那天算），首頁提醒
   useEffect(() => {
@@ -153,7 +179,8 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
       {/* 月曆 */}
       <section className="mt-2">
         <Calendar year={view.y} month0={view.m0} today={today} selected={selected}
-          totals={totals} credit={creditTotals} planned={plannedTotals} onSelect={selectDay} />
+          totals={totals} credit={creditTotals} planned={plannedTotals}
+          visitDays={new Set(visitMap.keys())} studyDays={new Set(studyMap.keys())} onSelect={selectDay} />
       </section>
 
       {/* 選取日期 */}
@@ -198,26 +225,37 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
           </ul>
         )}
 
-        {dueStudents.length > 0 && (
+        {(dueStudents.length > 0 || skippedStudents.length > 0) && (
           <div className={`${dayEntries.length || isToday ? 'mt-3 border-t border-line pt-3' : 'mt-3'}`}>
-            <p className="mb-1 text-sm text-muted">預計聖經課程</p>
+            <p className="mb-1 flex items-center gap-1.5 text-sm text-muted"><i className="inline-block h-[7px] w-[7px] rounded-full bg-terracotta" />預計聖經課程</p>
             {dueStudents.map(st => (
-              <button key={st.id} onClick={() => onOpenStudent(st.id)} className="flex w-full items-center gap-2 py-2 text-left">
-                <BookOpen size={16} className="shrink-0 text-sage-deep" />
-                <b className="shrink-0">{st.contact?.name}</b>
-                <span className="min-w-0 truncate text-sm text-muted">{st.current_progress}</span>
-                <ChevronRight size={16} className="ml-auto shrink-0 text-caramel-light" />
-              </button>
+              <div key={st.id} className="flex items-center gap-2">
+                <button onClick={() => onOpenStudent(st.id)} className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left">
+                  <BookOpen size={16} className="shrink-0 text-terracotta" />
+                  <b className="shrink-0">{st.contact?.name}</b>
+                  <span className="min-w-0 truncate text-sm text-muted">{st.current_progress}{st.next_session_date !== selected && st.frequency ? `・${st.frequency}` : ''}</span>
+                </button>
+                {selected >= today && st.frequency && st.frequency !== '不固定' && (
+                  <button onClick={() => toggleSkip(st, true)} className="h-9 shrink-0 rounded-lg border border-line px-3 text-sm text-muted">請假</button>
+                )}
+              </div>
+            ))}
+            {skippedStudents.map(st => (
+              <div key={st.id} className="flex items-center gap-2 py-2">
+                <BookOpen size={16} className="shrink-0 text-beige" />
+                <span className="min-w-0 flex-1 truncate text-muted"><s>{st.contact?.name}</s><span className="ml-2 text-sm">這次請假</span></span>
+                <button onClick={() => toggleSkip(st, false)} className="h-9 shrink-0 px-2 text-sm text-sage-deep">取消請假</button>
+              </div>
             ))}
           </div>
         )}
 
         {due.length > 0 && (
           <div className={`${dayEntries.length || isToday || dueStudents.length ? 'mt-3 border-t border-line pt-3' : 'mt-3'}`}>
-            <p className="mb-1 text-sm text-muted">預計續訪</p>
+            <p className="mb-1 flex items-center gap-1.5 text-sm text-muted"><i className="inline-block h-[7px] w-[7px] rounded-full bg-mustard" />預計續訪</p>
             {due.map(c => (
               <button key={c.id} onClick={() => onOpenContact(c.id)} className="flex w-full items-center gap-2 py-2 text-left">
-                <MapPin size={16} className="shrink-0 text-caramel-light" />
+                <MapPin size={16} className="shrink-0 text-mustard" />
                 <b className="shrink-0">{c.name}</b>
                 <span className="min-w-0 truncate text-sm text-muted">{c.area ?? c.address}</span>
                 <ChevronRight size={16} className="ml-auto shrink-0 text-caramel-light" />

@@ -4,6 +4,7 @@ import { Field, inputCls, areaCls } from './Field'
 import { createStudentFromContact, createStudentWithContact, updateStudent, STUDENT_STATUS, type Student, type StudentStatus } from '../data/students'
 import { parseArea } from '../lib/geo'
 import { todayKey } from '../lib/dates'
+import { FREQUENCIES } from '../lib/schedule'
 import { friendlyError } from '../lib/errors'
 import { useToast } from './Toast'
 
@@ -77,10 +78,15 @@ export function StudentSheet({ open, fromContact, editing, onClose, onSaved }: P
           <Field label="下次上課"><input type="date" value={next} onChange={e => setNext(e.target.value)} className={inputCls} /></Field>
         </div>
         <Field label="使用的教材"><input value={material} onChange={e => setMaterial(e.target.value)} maxLength={100} placeholder="例如：教材名稱" className={inputCls} /></Field>
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="目前進度"><input value={progress} onChange={e => setProgress(e.target.value)} maxLength={100} placeholder="例如：第 5 課" className={inputCls} /></Field>
-          <Field label="上課頻率"><input value={frequency} onChange={e => setFrequency(e.target.value)} maxLength={50} className={inputCls} /></Field>
-        </div>
+        <Field label="目前進度"><input value={progress} onChange={e => setProgress(e.target.value)} maxLength={100} placeholder="例如：第 5 課" className={inputCls} /></Field>
+        <Field label="上課頻率" hint="固定頻率會自動排出之後的上課日">
+          <div className="grid grid-cols-4 gap-1 rounded-xl bg-card p-1">
+            {FREQUENCIES.map(f => (
+              <button type="button" key={f} onClick={() => setFrequency(f)}
+                className={`h-10 rounded-lg text-[0.8rem] font-medium ${frequency === f ? 'bg-sage-deep text-white' : 'text-muted'}`}>{f.replace('一次', '')}</button>
+            ))}
+          </div>
+        </Field>
         {editing && (
           <Field label="狀態">
             <div className="grid grid-cols-3 gap-1 rounded-xl bg-card p-1">

@@ -20,6 +20,7 @@ export interface Student {
   notes: string | null
   status: StudentStatus
   next_session_date: string | null
+  skip_dates: string[] | null
   created_at: string
   contact?: { name: string; area: string | null; address: string | null; phone: string | null }
   last_session_date?: string | null
@@ -35,7 +36,7 @@ export interface Session {
   created_at: string
 }
 
-const SCOLS = 'id, contact_id, start_date, study_material, current_progress, frequency, notes, status, next_session_date, created_at'
+const SCOLS = 'id, contact_id, start_date, study_material, current_progress, frequency, notes, status, next_session_date, skip_dates, created_at'
 const XCOLS = 'id, student_id, session_date, material, content, progress, notes, created_at'
 
 export type StudentInput = Pick<Student, 'start_date' | 'study_material' | 'current_progress' | 'frequency' | 'notes' | 'status' | 'next_session_date'>
@@ -81,6 +82,19 @@ export async function updateStudent(id: string, patch: Partial<StudentInput>): P
   const { error } = await supabase.from('bible_students').update(patch).eq('id', id)
   if (error) throw error
 }
+/** 請假（跳過某一次）或取消請假；順便清掉兩個月以前的舊請假日 */
+export async function setSkip(s: Student, date: string, skipped: boolean): Promise<string[]> {
+  const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 60)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const old = `${cutoff.getFullYear()}-${pad(cutoff.getMonth() + 1)}-${pad(cutoff.getDate())}`
+  const set = new Set((s.skip_dates ?? []).filter(d => d >= old))
+  if (skipped) set.add(date); else set.delete(date)
+  const next = [...set].sort()
+  const { error } = await supabase.from('bible_students').update({ skip_dates: next }).eq('id', s.id)
+  if (error) throw error
+  return next
+}
+
 export async function deleteStudent(id: string): Promise<void> {
   const { error } = await supabase.from('bible_students').delete().eq('id', id)
   if (error) throw error
