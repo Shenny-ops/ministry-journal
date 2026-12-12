@@ -50,11 +50,25 @@ select pg_temp.expect_rows('月報告只有一筆', $q$select 1 from monthly_rep
 select pg_temp.expect_fail('月份不是 1 號被擋', $q$insert into monthly_reports (month) values ('2026-11-15')$q$);
 select pg_temp.expect_fail('聖經學生負數被擋', $q$insert into monthly_reports (month, bible_studies) values ('2026-10-01', -1)$q$);
 
+select pg_temp.expect_ok('新增續訪對象', $q$insert into contacts (id, name, address, area) values ('cccccccc-0000-0000-0000-000000000001', '王太太', '桃園市桃園區中正路100號', '桃園區')$q$);
+select pg_temp.expect_fail('續訪姓名不能空白', $q$insert into contacts (name) values ('   ')$q$);
+select pg_temp.expect_fail('不存在的狀態被擋', $q$insert into contacts (name, status) values ('x', 'zzz')$q$);
+select pg_temp.expect_ok('記下位置', $q$update contacts set lat = 24.99, lng = 121.31 where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
+select pg_temp.expect_fail('位置超出範圍被擋', $q$update contacts set lat = 120 where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
+select pg_temp.expect_ok('新增探訪紀錄', $q$insert into contact_visits (id, contact_id, visit_date, discussion) values ('dddddddd-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000001', current_date, '談家庭')$q$);
+select pg_temp.expect_ok('同一位可以有多次探訪', $q$insert into contact_visits (contact_id, visit_date) values ('cccccccc-0000-0000-0000-000000000001', current_date - 7)$q$);
+select pg_temp.expect_fail('探訪日期不能是未來', $q$insert into contact_visits (contact_id, visit_date) values ('cccccccc-0000-0000-0000-000000000001', current_date + 10)$q$);
+select pg_temp.expect_fail('探訪紀錄不能改掛到別的對象', $q$update contact_visits set contact_id = gen_random_uuid() where id = 'dddddddd-0000-0000-0000-000000000001'$q$);
+
 -- 其他帳號
 set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
 select pg_temp.expect_rows('別人讀不到我的紀錄', $q$select 1 from ministry_entries$q$, 0);
 select pg_temp.expect_rows('別人讀不到我的目標', $q$select 1 from service_year_goals$q$, 0);
 select pg_temp.expect_rows('別人讀不到我的月報告', $q$select 1 from monthly_reports$q$, 0);
+select pg_temp.expect_rows('別人讀不到我的續訪', $q$select 1 from contacts$q$, 0);
+select pg_temp.expect_rows('別人讀不到我的探訪紀錄', $q$select 1 from contact_visits$q$, 0);
+select pg_temp.expect_fail('別人不能把探訪紀錄掛到我的續訪對象', $q$insert into contact_visits (contact_id, visit_date) values ('cccccccc-0000-0000-0000-000000000001', current_date)$q$);
+update contacts set name = 'hack'; delete from contact_visits; delete from contacts;
 delete from monthly_reports;
 select pg_temp.expect_rows('別人只看到自己的 profile', $q$select 1 from profiles where id = '11111111-1111-1111-1111-111111111111'$q$, 0);
 update ministry_entries set duration_minutes = 1;
@@ -78,15 +92,25 @@ select pg_temp.expect_rows('別人刪不到我的紀錄', $q$select 1 from minis
 select pg_temp.expect_rows('別人刪不到我的目標', $q$select 1 from service_year_goals$q$, 1);
 select pg_temp.expect_rows('別人刪不到我的月報告', $q$select 1 from monthly_reports$q$, 1);
 select pg_temp.expect_rows('別人改不到我的備份時間', $q$select 1 from profiles where last_backup_at is not null$q$, 1);
+select pg_temp.expect_rows('別人改不到也刪不到我的續訪', $q$select 1 from contacts where name = '王太太'$q$, 1);
+select pg_temp.expect_rows('別人刪不到我的探訪紀錄', $q$select 1 from contact_visits$q$, 2);
 select pg_temp.expect_rows('別人改不到我的名字', $q$select 1 from profiles where display_name = '心萱'$q$, 1);
-select pg_temp.expect_rows('RLS 全部開啟', $q$select 1 from pg_class where relname in ('profiles','ministry_entries','service_year_goals','monthly_reports') and relrowsecurity$q$, 4);
+select pg_temp.expect_rows('RLS 全部開啟', $q$select 1 from pg_class where relname in ('profiles','ministry_entries','service_year_goals','monthly_reports','contacts','contact_visits') and relrowsecurity$q$, 6);
 select pg_temp.expect_rows('anon 沒有任何資料表權限', $q$select 1 from information_schema.role_table_grants where grantee = 'anon' and table_schema = 'public'$q$, 0);
+
+-- 刪除續訪對象：探訪紀錄一起刪除
+set role authenticated; set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+select pg_temp.expect_ok('新增第二位續訪', $q$insert into contacts (id, name) values ('cccccccc-0000-0000-0000-000000000002', '陳先生')$q$);
+select pg_temp.expect_ok('第二位的探訪', $q$insert into contact_visits (contact_id, visit_date) values ('cccccccc-0000-0000-0000-000000000002', current_date)$q$);
+select pg_temp.expect_ok('刪除第二位續訪', $q$delete from contacts where id = 'cccccccc-0000-0000-0000-000000000002'$q$);
+select pg_temp.expect_rows('刪除後探訪紀錄一起刪掉、其他人的不受影響', $q$select 1 from contact_visits$q$, 2);
+reset role;
 
 -- 刪除帳號：資料一起刪除
 set role authenticated; set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 select pg_temp.expect_ok('本人刪除帳號', $q$select public.delete_my_account()$q$);
 reset role;
-select pg_temp.expect_rows('刪帳號後不留任何紀錄', $q$select 1 from ministry_entries union all select 1 from service_year_goals union all select 1 from monthly_reports union all select 1 from profiles where id = '11111111-1111-1111-1111-111111111111'$q$, 0);
+select pg_temp.expect_rows('刪帳號後不留任何紀錄', $q$select 1 from ministry_entries union all select 1 from service_year_goals union all select 1 from monthly_reports union all select 1 from contacts union all select 1 from contact_visits union all select 1 from profiles where id = '11111111-1111-1111-1111-111111111111'$q$, 0);
 select pg_temp.expect_rows('另一個帳號不受影響', $q$select 1 from auth.users where id = '22222222-2222-2222-2222-222222222222'$q$, 1);
 
 select (case when ok then 'PASS ' else 'FAIL ' end) || name from results;

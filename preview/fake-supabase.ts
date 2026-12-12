@@ -5,7 +5,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
 const key = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const ago = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return key(d) }
 
-const db: Record<string, Row[]> = { ministry_entries: [], service_year_goals: [], monthly_reports: [], profiles: [{ id: 'preview-user', display_name: '', last_backup_at: null, created_at: new Date(Date.now() - 400 * 864e5).toISOString() }] }
+const db: Record<string, Row[]> = { contacts: [], contact_visits: [], ministry_entries: [], service_year_goals: [], monthly_reports: [], profiles: [{ id: 'preview-user', display_name: '', last_backup_at: null, created_at: new Date(Date.now() - 400 * 864e5).toISOString() }] }
 const ahead = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return key(d) }
 if (mode !== 'empty') {
   const notes = ['上午挨家挨戶', '下午續訪', '公共見證', '', '電話見證', '寫信']
@@ -24,6 +24,30 @@ if (mode !== 'empty') {
     if (r < 4) add(i, [60, 90, 120, 45, 150][r % 5], notes[i % notes.length])
     if (r === 1) add(i, 30, '下午續訪')
   }
+}
+
+// 預覽用：假的目前位置（桃園火車站附近）
+try {
+  Object.defineProperty(navigator, 'geolocation', { configurable: true, value: {
+    getCurrentPosition: (ok: any) => setTimeout(() => ok({ coords: { latitude: 24.9894, longitude: 121.3137 } }), 400),
+  } })
+} catch { /* 忽略 */ }
+
+if (mode !== 'empty') {
+  const C = (id: string, name: string, address: string, area: string, next: string | null, status: string, lat: number | null, lng: number | null, notes: string | null, phone: string | null = null) =>
+    db.contacts.push({ id, name, address, area, phone, notes, status, first_contact_date: ago(120), next_visit_date: next, lat, lng, created_at: new Date().toISOString() })
+  C('c1', '王太太', '桃園市桃園區中正路 100 號 3 樓', '桃園區', ahead(0), 'active', 24.9921, 121.3110, '喜歡談家庭，週六下午在家')
+  C('c2', '陳先生', '桃園市中壢區環北路 50 號', '中壢區', ahead(3), 'active', 24.9653, 121.2245, '對預言有興趣', '0912-345-678')
+  C('c3', '林小姐（早餐店）', '桃園市八德區介壽路 200 號', '八德區', ago(2), 'active', 24.9528, 121.2925, '早上 9 點後比較有空')
+  C('c4', '張伯伯', '桃園市桃園區復興路 88 號', '桃園區', ahead(9), 'active', 24.9905, 121.3155, null)
+  C('c5', '黃同學', '桃園市中壢區中大路 300 號', '中壢區', null, 'active', null, null, '大學生，用 LINE 聯絡')
+  C('c6', '李媽媽', '桃園市桃園區民生路 15 號', '桃園區', null, 'paused', 24.9935, 121.3089, '最近比較忙，過年後再去')
+  const V = (cid: string, d: number, discussion: string, scripture: string, reaction: string, plan: string) =>
+    db.contact_visits.push({ id: crypto.randomUUID(), contact_id: cid, visit_date: ago(d), discussion, scripture, reaction, follow_up_plan: plan, created_at: new Date(Date.now() - d * 864e5).toISOString() })
+  V('c1', 6, '談到怎樣讓家庭更幸福', '以弗所書 5:33', '很認同，說先生最近工作壓力大', '帶〈家庭幸福〉手冊')
+  V('c1', 20, '第一次見面，介紹網站', '詩篇 37:29', '願意下次再聊', '分享家庭的影片')
+  V('c2', 10, '談到但以理書的預言', '但以理書 2:44', '問了很多問題', '準備一張預言時間表')
+  V('c3', 16, '在店門口聊了五分鐘', '啟示錄 21:4', '說最近親人過世', '帶關於復活的單張')
 }
 
 let session: any = mode === 'auth' ? null : { user: { id: 'preview-user', email: 'shenny@example.com' } }

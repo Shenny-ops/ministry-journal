@@ -16,6 +16,8 @@ async function readAll<T>(table: string, cols: string, order: string): Promise<T
 export interface BackupEntry { id: string; entry_date: string; duration_minutes: number; notes: string | null; planned: boolean; category: string; created_at?: string }
 export interface BackupGoal { service_year: number; goal_hours: number; include_credit: boolean }
 export interface BackupReport { month: string; bible_studies: number; sent_at: string | null }
+export interface BackupContact { id: string; name: string; address: string | null; area: string | null; phone: string | null; notes: string | null; status: string; first_contact_date: string | null; next_visit_date: string | null; lat: number | null; lng: number | null }
+export interface BackupVisit { id: string; contact_id: string; visit_date: string; discussion: string | null; scripture: string | null; reaction: string | null; follow_up_plan: string | null }
 export interface Backup {
   app: 'ministry-journal'
   version: 1
@@ -24,20 +26,24 @@ export interface Backup {
   ministry_entries: BackupEntry[]
   service_year_goals: BackupGoal[]
   monthly_reports: BackupReport[]
+  contacts: BackupContact[]
+  contact_visits: BackupVisit[]
 }
 
 export async function buildBackup(): Promise<Backup> {
-  const [profile, entries, goals, reports] = await Promise.all([
+  const [profile, entries, goals, reports, contacts, visits] = await Promise.all([
     supabase.from('profiles').select('display_name').maybeSingle(),
     readAll<BackupEntry>('ministry_entries', 'id, entry_date, duration_minutes, notes, planned, category, created_at', 'entry_date'),
     readAll<BackupGoal>('service_year_goals', 'service_year, goal_hours, include_credit', 'service_year'),
     readAll<BackupReport>('monthly_reports', 'month, bible_studies, sent_at', 'month'),
+    readAll<BackupContact>('contacts', 'id, name, address, area, phone, notes, status, first_contact_date, next_visit_date, lat, lng', 'created_at'),
+    readAll<BackupVisit>('contact_visits', 'id, contact_id, visit_date, discussion, scripture, reaction, follow_up_plan', 'visit_date'),
   ])
   if (profile.error) throw profile.error
   return {
     app: 'ministry-journal', version: 1, exported_at: new Date().toISOString(),
     profile: { display_name: (profile.data as { display_name: string | null } | null)?.display_name ?? null },
-    ministry_entries: entries, service_year_goals: goals, monthly_reports: reports,
+    ministry_entries: entries, service_year_goals: goals, monthly_reports: reports, contacts, contact_visits: visits,
   }
 }
 
@@ -68,7 +74,7 @@ export function parseBackup(text: string): Backup {
   let b: Backup
   try { b = JSON.parse(text) } catch { throw new Error('這不是傳道手帳的備份檔（無法讀取）') }
   if (b?.app !== 'ministry-journal' || !Array.isArray(b.ministry_entries)) throw new Error('這不是傳道手帳的備份檔')
-  b.service_year_goals ??= []; b.monthly_reports ??= []
+  b.service_year_goals ??= []; b.monthly_reports ??= []; b.contacts ??= []; b.contact_visits ??= []
   return b
 }
 
@@ -76,7 +82,9 @@ export interface RestorePlan {
   entries: BackupEntry[]
   goals: BackupGoal[]
   reports: BackupReport[]
-  existing: { entries: number; goals: number; reports: number }
+  contacts: BackupContact[]
+  visits: BackupVisit[]
+  existing: { entries: number; goals: number; reports: number; contacts: number }
   name: string | null
 }
 
@@ -89,9 +97,14 @@ export async function planRestore(b: Backup): Promise<RestorePlan> {
   const entries = b.ministry_entries.filter(e => !ids.has(e.id))
   const goals = b.service_year_goals.filter(g => !years.has(g.service_year))
   const reports = b.monthly_reports.filter(r => !months.has(r.month))
+  const cids = new Set(now.contacts.map(c => c.id))
+  const vids = new Set(now.contact_visits.map(v => v.id))
+  const contacts = b.contacts.filter(c => !cids.has(c.id))
+  const known = new Set([...cids, ...contacts.map(c => c.id)])
+  const visits = b.contact_visits.filter(v => !vids.has(v.id) && known.has(v.contact_id))
   return {
-    entries, goals, reports,
-    existing: { entries: b.ministry_entries.length - entries.length, goals: b.service_year_goals.length - goals.length, reports: b.monthly_reports.length - reports.length },
+    entries, goals, reports, contacts, visits,
+    existing: { entries: b.ministry_entries.length - entries.length, goals: b.service_year_goals.length - goals.length, reports: b.monthly_reports.length - reports.length, contacts: b.contacts.length - contacts.length },
     name: !now.profile.display_name && b.profile?.display_name ? b.profile.display_name : null,
   }
 }
@@ -109,6 +122,15 @@ export async function applyRestore(p: RestorePlan, userId: string): Promise<void
   }
   if (p.reports.length) {
     const { error } = await supabase.from('monthly_reports').insert(p.reports.map(({ month, bible_studies, sent_at }) => ({ month, bible_studies, sent_at })))
+    if (error && error.code !== '23505') throw error
+  }
+  // 先還原續訪對象，再還原探訪紀錄（探訪要掛在對象底下）
+  for (let i = 0; i < p.contacts.length; i += 500) {
+    const { error } = await supabase.from('contacts').insert(p.contacts.slice(i, i + 500).map(({ id, name, address, area, phone, notes, status, first_contact_date, next_visit_date, lat, lng }) => ({ id, name, address, area, phone, notes, status, first_contact_date, next_visit_date, lat, lng })))
+    if (error && error.code !== '23505') throw error
+  }
+  for (let i = 0; i < p.visits.length; i += 500) {
+    const { error } = await supabase.from('contact_visits').insert(p.visits.slice(i, i + 500).map(({ id, contact_id, visit_date, discussion, scripture, reaction, follow_up_plan }) => ({ id, contact_id, visit_date, discussion, scripture, reaction, follow_up_plan })))
     if (error && error.code !== '23505') throw error
   }
   if (p.name) {

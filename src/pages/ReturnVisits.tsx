@@ -1,0 +1,251 @@
+import { useEffect, useMemo, useState } from 'react'
+import { ChevronLeft, Plus, Pencil, Trash2, MapPin, Navigation, Phone, Search, LocateFixed } from '../components/icons'
+import { ContactSheet } from '../components/ContactSheet'
+import { VisitSheet } from '../components/VisitSheet'
+import { Confirm } from '../components/Sheet'
+import { deleteContact, listContacts, listVisits, statusLabel, updateContact, STATUS, type Contact, type ContactStatus, type Visit } from '../data/contacts'
+import { distance, fmtDistance, getPosition, mapLinks, type LatLng } from '../lib/geo'
+import { fromKey, labelDay, todayKey } from '../lib/dates'
+import { friendlyError } from '../lib/errors'
+import { useToast } from '../components/Toast'
+
+type Sort = 'next' | 'near' | 'name'
+
+function nextLabel(k: string | null, today: string): { text: string; tone: string } {
+  if (!k) return { text: '還沒排下次', tone: 'text-muted' }
+  const diff = Math.round((fromKey(k).getTime() - fromKey(today).getTime()) / 864e5)
+  if (diff === 0) return { text: `今天・${labelDay(k)}`, tone: 'font-bold text-sage-deep' }
+  if (diff < 0) return { text: `${labelDay(k)}・已過 ${-diff} 天`, tone: 'font-medium text-caramel' }
+  if (diff <= 7) return { text: `${labelDay(k)}・${diff} 天後`, tone: 'text-sage-deep' }
+  return { text: labelDay(k), tone: 'text-ink' }
+}
+
+export function ReturnVisits({ version, bump, openId, setOpenId }: { version: number; bump: () => void; openId: string | null; setOpenId: (id: string | null) => void }) {
+  const toast = useToast()
+  const today = todayKey()
+  const [contacts, setContacts] = useState<Contact[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [q, setQ] = useState('')
+  const [area, setArea] = useState<string | null>(null)
+  const [status, setStatus] = useState<ContactStatus | 'all'>('active')
+  const [sort, setSort] = useState<Sort>('next')
+  const [here, setHere] = useState<LatLng | null>(null)
+  const [locating, setLocating] = useState(false)
+  const [sheet, setSheet] = useState<{ open: boolean; editing: Contact | null }>({ open: false, editing: null })
+
+  useEffect(() => {
+    setLoading(true)
+    listContacts().then(c => { setContacts(c); setError(null) }).catch(e => setError(friendlyError(e))).finally(() => setLoading(false))
+  }, [version])
+
+  const areas = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const c of contacts) if (c.area && (status === 'all' || c.status === status)) m.set(c.area, (m.get(c.area) ?? 0) + 1)
+    return [...m.entries()].sort((a, b) => b[1] - a[1])
+  }, [contacts, status])
+
+  const list = useMemo(() => {
+    const kw = q.trim().toLowerCase()
+    const out = contacts.filter(c =>
+      (status === 'all' || c.status === status) && (!area || c.area === area) &&
+      (!kw || [c.name, c.address, c.area, c.notes, c.phone].some(v => v?.toLowerCase().includes(kw))))
+    const dist = (c: Contact) => here && c.lat != null && c.lng != null ? distance(here, { lat: c.lat, lng: c.lng }) : Infinity
+    if (sort === 'near') out.sort((a, b) => dist(a) - dist(b))
+    else if (sort === 'name') out.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'))
+    else out.sort((a, b) => (a.next_visit_date ?? '9999').localeCompare(b.next_visit_date ?? '9999'))
+    return out.map(c => ({ c, d: dist(c) }))
+  }, [contacts, q, area, status, sort, here])
+
+  async function chooseNear() {
+    setSort('near')
+    if (here) return
+    setLocating(true)
+    try { setHere(await getPosition()) } catch (e) { toast((e as Error).message, 'error'); setSort('next') }
+    finally { setLocating(false) }
+  }
+
+  const open = contacts.find(c => c.id === openId)
+  if (openId && open) return <Detail contact={open} onBack={() => setOpenId(null)} bump={bump} onEdit={() => setSheet({ open: true, editing: open })} sheet={sheet} setSheet={setSheet} />
+
+  const withPos = contacts.filter(c => c.lat != null).length
+  return (
+    <div className="mx-auto max-w-md px-4 pb-28">
+      <header className="safe-t flex items-end justify-between pt-4">
+        <div>
+          <p className="text-[0.7rem] font-medium tracking-wide text-caramel-light">Return visits</p>
+          <h1 className="text-xl font-bold text-caramel">續訪 <span className="tnum text-base font-medium text-muted">{contacts.filter(c => c.status === 'active').length} 位持續中</span></h1>
+        </div>
+        <button onClick={() => setSheet({ open: true, editing: null })} className="flex h-10 items-center gap-1 rounded-full bg-sage-deep px-4 text-sm font-bold text-white"><Plus size={17} />新增</button>
+      </header>
+
+      {/* 搜尋 */}
+      <div className="relative mt-4">
+        <Search size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="搜尋姓名、地址、地區、備註" className="h-11 w-full rounded-xl border border-line bg-white/60 pr-3 pl-10" />
+      </div>
+
+      {/* 狀態 */}
+      <div className="mt-3 grid grid-cols-4 gap-1 rounded-xl bg-card p-1 text-sm">
+        {[...STATUS, { id: 'all' as const, label: '全部' }].map(s => (
+          <button key={s.id} onClick={() => { setStatus(s.id); setArea(null) }} className={`h-9 rounded-lg font-medium ${status === s.id ? 'bg-paper text-caramel shadow-sm' : 'text-muted'}`}>{s.label}</button>
+        ))}
+      </div>
+
+      {/* 地區 */}
+      {areas.length > 0 && (
+        <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
+          <button onClick={() => setArea(null)} className={`h-9 shrink-0 rounded-full border px-3.5 text-sm ${!area ? 'border-sage-deep bg-sage-deep text-white' : 'border-line text-muted'}`}>所有地區</button>
+          {areas.map(([a, n]) => (
+            <button key={a} onClick={() => setArea(area === a ? null : a)} className={`tnum h-9 shrink-0 rounded-full border px-3.5 text-sm ${area === a ? 'border-sage-deep bg-sage-deep text-white' : 'border-line'}`}>{a} <span className={area === a ? 'text-white/80' : 'text-muted'}>{n}</span></button>
+          ))}
+        </div>
+      )}
+
+      {/* 排序 */}
+      <div className="mt-3 flex items-center gap-1 text-sm">
+        <span className="mr-1 text-muted">排序</span>
+        {([['next', '下次探訪'], ['near', '離我最近'], ['name', '姓名']] as [Sort, string][]).map(([k, l]) => (
+          <button key={k} onClick={() => k === 'near' ? chooseNear() : setSort(k)}
+            className={`flex h-9 items-center gap-1 rounded-full px-3 ${sort === k ? 'bg-sage-soft font-bold text-sage-deep' : 'text-muted'}`}>
+            {k === 'near' && <LocateFixed size={14} />}{k === 'near' && locating ? '定位中…' : l}
+          </button>
+        ))}
+      </div>
+      {sort === 'near' && here && withPos < contacts.length && (
+        <p className="mt-1 text-xs text-muted">只有記下位置的續訪會依距離排序（{withPos} 位）。在對方家門口打開詳細頁，按「記下這裡的位置」就可以。</p>
+      )}
+
+      {error && <p className="mt-3 rounded-xl bg-card p-3 text-sm text-danger">{error}</p>}
+
+      <ul className="mt-3 divide-y divide-line">
+        {list.map(({ c, d }) => {
+          const n = nextLabel(c.next_visit_date, today)
+          return (
+            <li key={c.id}>
+              <button onClick={() => setOpenId(c.id)} className="w-full py-3.5 text-left">
+                <div className="flex items-baseline justify-between gap-3">
+                  <b className="min-w-0 truncate text-[1.05rem]">{c.name}</b>
+                  {sort === 'near' && Number.isFinite(d) ? <span className="tnum shrink-0 text-sm font-medium text-sage-deep">{fmtDistance(d)}</span>
+                    : c.status !== 'active' ? <span className="shrink-0 rounded bg-card px-1.5 text-xs text-muted">{statusLabel(c.status)}</span> : null}
+                </div>
+                {(c.area || c.address) && <p className="mt-0.5 truncate text-sm text-muted">{c.area && <span className="text-caramel-light">{c.area}・</span>}{c.address}</p>}
+                <div className="tnum mt-1 flex justify-between gap-2 text-sm">
+                  <span className={n.tone}>下次 {n.text}</span>
+                  {c.last_visit_date && <span className="shrink-0 text-muted">上次 {labelDay(c.last_visit_date)}</span>}
+                </div>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {!loading && list.length === 0 && (
+        <div className="mt-8 text-center text-muted">
+          <MapPin size={28} className="mx-auto mb-2 text-beige" />
+          <p>{contacts.length ? '沒有符合的續訪' : '還沒有續訪對象，按右上角「新增」開始'}</p>
+        </div>
+      )}
+
+      <ContactSheet open={sheet.open} editing={sheet.editing} onClose={() => setSheet({ open: false, editing: null })} onSaved={id => { bump(); if (!sheet.editing) setOpenId(id) }} />
+    </div>
+  )
+}
+
+function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet }: {
+  contact: Contact; onBack: () => void; bump: () => void; onEdit: () => void
+  sheet: { open: boolean; editing: Contact | null }; setSheet: (s: { open: boolean; editing: Contact | null }) => void
+}) {
+  const toast = useToast()
+  const today = todayKey()
+  const [visits, setVisits] = useState<Visit[]>([])
+  const [vsheet, setVsheet] = useState<{ open: boolean; editing: Visit | null }>({ open: false, editing: null })
+  const [confirm, setConfirm] = useState<'' | 'delete' | 'pos'>('')
+  const [locating, setLocating] = useState(false)
+  const [ver, setVer] = useState(0)
+
+  useEffect(() => { listVisits(c.id).then(setVisits).catch(e => toast(friendlyError(e), 'error')) }, [c.id, ver, toast])
+
+  const pos = c.lat != null && c.lng != null ? { lat: c.lat, lng: c.lng } : null
+  const links = mapLinks(c.address, pos)
+  const n = nextLabel(c.next_visit_date, today)
+  const refresh = () => { setVer(v => v + 1); bump() }
+
+  async function savePos() {
+    setConfirm(''); setLocating(true)
+    try { const p = await getPosition(); await updateContact(c.id, { lat: p.lat, lng: p.lng }); toast('已記下位置'); bump() }
+    catch (e) { toast(e instanceof Error && /定位|位置/.test(e.message) ? e.message : friendlyError(e), 'error') }
+    finally { setLocating(false) }
+  }
+  async function remove() {
+    try { await deleteContact(c.id); toast('已刪除'); setConfirm(''); onBack(); bump() }
+    catch (e) { toast(friendlyError(e), 'error') }
+  }
+
+  return (
+    <div className="mx-auto max-w-md px-4 pb-28">
+      <header className="safe-t flex items-center justify-between pt-4">
+        <button onClick={onBack} className="-ml-2 flex h-11 items-center gap-0.5 pr-3 text-caramel"><ChevronLeft size={24} />續訪</button>
+        <button onClick={onEdit} className="flex h-10 items-center gap-1 px-2 text-sm text-sage-deep"><Pencil size={15} />編輯</button>
+      </header>
+
+      <div className="mt-1 flex items-center gap-2">
+        <h1 className="text-2xl font-bold text-caramel">{c.name}</h1>
+        <span className={`rounded px-2 py-0.5 text-xs ${c.status === 'active' ? 'bg-sage-soft text-sage-deep' : 'bg-card text-muted'}`}>{statusLabel(c.status)}</span>
+      </div>
+      {c.area && <p className="mt-0.5 text-sm text-caramel-light">{c.area}</p>}
+
+      {/* 地址與導航 */}
+      {(c.address || pos) && (
+        <section className="mt-4 rounded-2xl bg-card p-4">
+          {c.address && <p className="flex gap-2"><MapPin size={18} className="mt-0.5 shrink-0 text-caramel-light" />{c.address}</p>}
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <a href={links.google} target="_blank" rel="noopener" className="flex h-11 items-center justify-center gap-1.5 rounded-xl bg-sage-deep text-sm font-bold text-white"><Navigation size={16} />Google 地圖</a>
+            <a href={links.apple} target="_blank" rel="noopener" className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-sage-deep text-sm font-bold text-sage-deep"><Navigation size={16} />Apple 地圖</a>
+          </div>
+          <button onClick={() => pos ? setConfirm('pos') : savePos()} disabled={locating} className="mt-2 flex h-10 w-full items-center justify-center gap-1.5 text-sm text-muted">
+            <LocateFixed size={15} />{locating ? '定位中…' : pos ? '已記下位置・重新記錄' : '記下這裡的位置（在對方家門口按）'}
+          </button>
+        </section>
+      )}
+
+      <section className="mt-4 divide-y divide-line">
+        <div className="flex justify-between gap-3 py-3"><span className="text-muted">下次探訪</span><span className={`tnum ${n.tone}`}>{n.text}</span></div>
+        {c.phone && (
+          <div className="flex items-center justify-between gap-3 py-3"><span className="text-muted">聯絡方式</span>
+            <a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`} className="flex items-center gap-1.5 text-sage-deep"><Phone size={15} />{c.phone}</a></div>
+        )}
+        {c.first_contact_date && <div className="flex justify-between gap-3 py-3"><span className="text-muted">第一次接觸</span><span className="tnum">{labelDay(c.first_contact_date)}</span></div>}
+        {c.notes && <div className="py-3"><p className="text-sm text-muted">備註</p><p className="mt-1 whitespace-pre-line">{c.notes}</p></div>}
+      </section>
+
+      {/* 探訪紀錄 */}
+      <section className="mt-5">
+        <div className="flex items-center justify-between">
+          <h2 className="font-bold">探訪紀錄 <span className="tnum text-sm font-normal text-muted">{visits.length} 次</span></h2>
+        </div>
+        <button onClick={() => setVsheet({ open: true, editing: null })} className="mt-3 flex h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-sage-deep font-bold text-white"><Plus size={18} />新增探訪紀錄</button>
+        <ol className="mt-4 space-y-3">
+          {visits.map(v => (
+            <li key={v.id}>
+              <button onClick={() => setVsheet({ open: true, editing: v })} className="w-full rounded-2xl border border-line p-4 text-left">
+                <div className="flex items-center justify-between"><b className="tnum text-caramel">{labelDay(v.visit_date)}</b><Pencil size={14} className="text-caramel-light" /></div>
+                {v.discussion && <p className="mt-1.5 whitespace-pre-line">{v.discussion}</p>}
+                {v.scripture && <p className="mt-1.5 text-sm"><span className="text-muted">經文　</span>{v.scripture}</p>}
+                {v.reaction && <p className="mt-1 text-sm"><span className="text-muted">反應　</span>{v.reaction}</p>}
+                {v.follow_up_plan && <p className="mt-1 text-sm"><span className="text-muted">下次　</span>{v.follow_up_plan}</p>}
+              </button>
+            </li>
+          ))}
+        </ol>
+        {visits.length === 0 && <p className="mt-3 text-center text-sm text-muted">還沒有探訪紀錄</p>}
+      </section>
+
+      <button onClick={() => setConfirm('delete')} className="mx-auto mt-8 flex h-11 items-center gap-1.5 px-3 text-sm text-danger"><Trash2 size={16} />刪除這位續訪</button>
+
+      <VisitSheet open={vsheet.open} contactId={c.id} currentNext={c.next_visit_date} editing={vsheet.editing} onClose={() => setVsheet({ open: false, editing: null })} onSaved={refresh} />
+      <ContactSheet open={sheet.open} editing={sheet.editing} onClose={() => setSheet({ open: false, editing: null })} onSaved={() => bump()} />
+      <Confirm open={confirm === 'delete'} text={`確定要刪除「${c.name}」嗎？${visits.length ? `${visits.length} 筆探訪紀錄也會一起刪除，` : ''}刪除後無法復原。\n\n如果只是不再拜訪，可以改成「已結束」保留紀錄。`} okLabel="刪除" onOk={remove} onCancel={() => setConfirm('')} />
+      <Confirm open={confirm === 'pos'} text="要用你現在的位置取代原本記下的位置嗎？" okLabel="重新記錄" tone="ok" onOk={savePos} onCancel={() => setConfirm('')} />
+    </div>
+  )
+}

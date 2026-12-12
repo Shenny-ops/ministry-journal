@@ -1,0 +1,83 @@
+import { useEffect, useState } from 'react'
+import { Sheet } from './Sheet'
+import { Field, inputCls, areaCls } from './Field'
+import { createContact, updateContact, STATUS, type Contact, type ContactStatus } from '../data/contacts'
+import { parseArea } from '../lib/geo'
+import { todayKey } from '../lib/dates'
+import { friendlyError } from '../lib/errors'
+import { useToast } from './Toast'
+
+export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolean; editing: Contact | null; onClose: () => void; onSaved: (id: string) => void }) {
+  const toast = useToast()
+  const [id, setId] = useState('')
+  const [name, setName] = useState('')
+  const [address, setAddress] = useState('')
+  const [area, setArea] = useState('')
+  const [areaTouched, setAreaTouched] = useState(false)
+  const [phone, setPhone] = useState('')
+  const [notes, setNotes] = useState('')
+  const [status, setStatus] = useState<ContactStatus>('active')
+  const [first, setFirst] = useState('')
+  const [next, setNext] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    setId(editing?.id ?? crypto.randomUUID())
+    setName(editing?.name ?? ''); setAddress(editing?.address ?? ''); setArea(editing?.area ?? '')
+    setAreaTouched(!!editing?.area); setPhone(editing?.phone ?? ''); setNotes(editing?.notes ?? '')
+    setStatus(editing?.status ?? 'active'); setFirst(editing?.first_contact_date ?? (editing ? '' : todayKey()))
+    setNext(editing?.next_visit_date ?? '')
+  }, [open, editing])
+
+  function onAddress(v: string) {
+    setAddress(v)
+    if (!areaTouched) setArea(parseArea(v))
+  }
+
+  async function save() {
+    if (!name.trim() || busy) return
+    setBusy(true)
+    const input = {
+      name: name.trim(), address: address.trim() || null, area: area.trim() || null, phone: phone.trim() || null,
+      notes: notes.trim() || null, status, first_contact_date: first || null, next_visit_date: next || null,
+    }
+    try {
+      if (editing) await updateContact(editing.id, input)
+      else await createContact(id, input)
+      toast(editing ? '已更新' : '已新增續訪')
+      onSaved(editing?.id ?? id); onClose()
+    } catch (e) { toast(friendlyError(e), 'error') }
+    finally { setBusy(false) }
+  }
+
+  return (
+    <Sheet open={open} onClose={onClose} title={editing ? '編輯續訪對象' : '新增續訪'}>
+      <div className="space-y-3">
+        <Field label="姓名或稱呼"><input value={name} onChange={e => setName(e.target.value)} maxLength={60} placeholder="例如：王太太、早餐店老闆" className={inputCls} /></Field>
+        <Field label="地址"><input value={address} onChange={e => onAddress(e.target.value)} maxLength={200} placeholder="例如：桃園市中壢區環北路 50 號" className={inputCls} /></Field>
+        <Field label="地區" hint="會從地址自動帶入，可以改">
+          <input value={area} onChange={e => { setArea(e.target.value); setAreaTouched(true) }} maxLength={30} placeholder="例如：中壢區" className={inputCls} />
+        </Field>
+        <Field label="電話或聯絡方式（選填）"><input value={phone} onChange={e => setPhone(e.target.value)} maxLength={60} inputMode="tel" className={inputCls} /></Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="第一次接觸"><input type="date" value={first} max={todayKey()} onChange={e => setFirst(e.target.value)} className={inputCls} /></Field>
+          <Field label="下次預計探訪"><input type="date" value={next} onChange={e => setNext(e.target.value)} className={inputCls} /></Field>
+        </div>
+        <Field label="狀態">
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-card p-1">
+            {STATUS.map(s => (
+              <button type="button" key={s.id} onClick={() => setStatus(s.id)}
+                className={`h-10 rounded-lg text-sm font-medium ${status === s.id ? 'bg-sage-deep text-white' : 'text-muted'}`}>{s.label}</button>
+            ))}
+          </div>
+        </Field>
+        <Field label="備註"><textarea value={notes} onChange={e => setNotes(e.target.value)} maxLength={1000} rows={2} placeholder="例如：週六下午在家、喜歡談家庭" className={areaCls} /></Field>
+      </div>
+      <div className="mt-4 grid grid-cols-[1fr_2fr] gap-2">
+        <button onClick={onClose} className="h-12 rounded-xl bg-card font-medium">取消</button>
+        <button onClick={save} disabled={!name.trim() || busy} className="h-12 rounded-xl bg-sage-deep font-bold text-white disabled:opacity-40">{busy ? '儲存中…' : '儲存'}</button>
+      </div>
+    </Sheet>
+  )
+}

@@ -1,0 +1,92 @@
+import { supabase } from '../lib/supabase'
+
+export type ContactStatus = 'active' | 'paused' | 'completed'
+export const STATUS: { id: ContactStatus; label: string }[] = [
+  { id: 'active', label: '持續中' },
+  { id: 'paused', label: '暫停' },
+  { id: 'completed', label: '已結束' },
+]
+export const statusLabel = (s: ContactStatus) => STATUS.find(x => x.id === s)?.label ?? ''
+
+export interface Contact {
+  id: string
+  name: string
+  address: string | null
+  area: string | null
+  phone: string | null
+  notes: string | null
+  status: ContactStatus
+  first_contact_date: string | null
+  next_visit_date: string | null
+  lat: number | null
+  lng: number | null
+  created_at: string
+  last_visit_date?: string | null
+}
+export interface Visit {
+  id: string
+  contact_id: string
+  visit_date: string
+  discussion: string | null
+  scripture: string | null
+  reaction: string | null
+  follow_up_plan: string | null
+  created_at: string
+}
+
+const CCOLS = 'id, name, address, area, phone, notes, status, first_contact_date, next_visit_date, lat, lng, created_at'
+const VCOLS = 'id, contact_id, visit_date, discussion, scripture, reaction, follow_up_plan, created_at'
+
+export type ContactInput = Pick<Contact, 'name' | 'address' | 'area' | 'phone' | 'notes' | 'status' | 'first_contact_date' | 'next_visit_date'>
+export type VisitInput = Pick<Visit, 'visit_date' | 'discussion' | 'scripture' | 'reaction' | 'follow_up_plan'>
+
+/** 名單＋每個人的最後探訪日期 */
+export async function listContacts(): Promise<Contact[]> {
+  const [c, v] = await Promise.all([
+    supabase.from('contacts').select(CCOLS).order('name'),
+    supabase.from('contact_visits').select('contact_id, visit_date').order('visit_date', { ascending: false }),
+  ])
+  if (c.error) throw c.error
+  if (v.error) throw v.error
+  const last = new Map<string, string>()
+  for (const r of (v.data ?? []) as { contact_id: string; visit_date: string }[]) if (!last.has(r.contact_id)) last.set(r.contact_id, r.visit_date)
+  return ((c.data ?? []) as Contact[]).map(x => ({ ...x, last_visit_date: last.get(x.id) ?? null }))
+}
+
+export async function listDueContacts(date: string): Promise<Contact[]> {
+  const { data, error } = await supabase.from('contacts').select(CCOLS).eq('next_visit_date', date).eq('status', 'active').order('name')
+  if (error) throw error
+  return (data ?? []) as Contact[]
+}
+
+export async function createContact(id: string, input: ContactInput): Promise<void> {
+  const { error } = await supabase.from('contacts').insert({ id, ...input })
+  if (error && error.code !== '23505') throw error
+}
+export async function updateContact(id: string, patch: Partial<ContactInput & { lat: number | null; lng: number | null }>): Promise<void> {
+  const { error } = await supabase.from('contacts').update(patch).eq('id', id)
+  if (error) throw error
+}
+export async function deleteContact(id: string): Promise<void> {
+  const { error } = await supabase.from('contacts').delete().eq('id', id)
+  if (error) throw error
+}
+
+export async function listVisits(contactId: string): Promise<Visit[]> {
+  const { data, error } = await supabase.from('contact_visits').select(VCOLS).eq('contact_id', contactId)
+    .order('visit_date', { ascending: false }).order('created_at', { ascending: false })
+  if (error) throw error
+  return (data ?? []) as Visit[]
+}
+export async function createVisit(id: string, contactId: string, input: VisitInput): Promise<void> {
+  const { error } = await supabase.from('contact_visits').insert({ id, contact_id: contactId, ...input })
+  if (error && error.code !== '23505') throw error
+}
+export async function updateVisit(id: string, patch: Partial<VisitInput>): Promise<void> {
+  const { error } = await supabase.from('contact_visits').update(patch).eq('id', id)
+  if (error) throw error
+}
+export async function deleteVisit(id: string): Promise<void> {
+  const { error } = await supabase.from('contact_visits').delete().eq('id', id)
+  if (error) throw error
+}
