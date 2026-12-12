@@ -60,6 +60,16 @@ select pg_temp.expect_ok('同一位可以有多次探訪', $q$insert into contac
 select pg_temp.expect_fail('探訪日期不能是未來', $q$insert into contact_visits (contact_id, visit_date) values ('cccccccc-0000-0000-0000-000000000001', current_date + 10)$q$);
 select pg_temp.expect_fail('探訪紀錄不能改掛到別的對象', $q$update contact_visits set contact_id = gen_random_uuid() where id = 'dddddddd-0000-0000-0000-000000000001'$q$);
 
+select pg_temp.expect_ok('續訪轉成聖經學生', $q$insert into bible_students (id, contact_id, start_date, study_material) values ('eeeeeeee-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000001', current_date, '教材')$q$);
+select pg_temp.expect_rows('轉換後續訪資料與探訪紀錄都還在', $q$select 1 from contacts c join contact_visits v on v.contact_id = c.id where c.id = 'cccccccc-0000-0000-0000-000000000001'$q$, 2);
+select pg_temp.expect_fail('同一位不能重複轉成學生', $q$insert into bible_students (contact_id, start_date) values ('cccccccc-0000-0000-0000-000000000001', current_date)$q$);
+select pg_temp.expect_ok('新增課程紀錄', $q$insert into study_sessions (student_id, session_date, progress) values ('eeeeeeee-0000-0000-0000-000000000001', current_date, '第 1 課')$q$);
+select pg_temp.expect_ok('學生可以有多筆課程', $q$insert into study_sessions (student_id, session_date, progress) values ('eeeeeeee-0000-0000-0000-000000000001', current_date - 7, '第 0 課')$q$);
+select pg_temp.expect_fail('課程日期不能是未來', $q$insert into study_sessions (student_id, session_date) values ('eeeeeeee-0000-0000-0000-000000000001', current_date + 10)$q$);
+select pg_temp.expect_fail('有學生資料時不能直接刪續訪對象', $q$delete from contacts where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
+select pg_temp.expect_fail('學生資料不能改到別的聯絡人', $q$update bible_students set contact_id = gen_random_uuid()$q$);
+select pg_temp.expect_ok('月報告聖經學生可以留空（自動計算）', $q$insert into monthly_reports (month, bible_studies) values ('2026-09-01', null)$q$);
+
 -- 其他帳號
 set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
 select pg_temp.expect_rows('別人讀不到我的紀錄', $q$select 1 from ministry_entries$q$, 0);
@@ -68,6 +78,11 @@ select pg_temp.expect_rows('別人讀不到我的月報告', $q$select 1 from mo
 select pg_temp.expect_rows('別人讀不到我的續訪', $q$select 1 from contacts$q$, 0);
 select pg_temp.expect_rows('別人讀不到我的探訪紀錄', $q$select 1 from contact_visits$q$, 0);
 select pg_temp.expect_fail('別人不能把探訪紀錄掛到我的續訪對象', $q$insert into contact_visits (contact_id, visit_date) values ('cccccccc-0000-0000-0000-000000000001', current_date)$q$);
+select pg_temp.expect_rows('別人讀不到我的學生', $q$select 1 from bible_students$q$, 0);
+select pg_temp.expect_rows('別人讀不到我的課程紀錄', $q$select 1 from study_sessions$q$, 0);
+select pg_temp.expect_fail('別人不能把我的續訪轉成他的學生', $q$insert into bible_students (contact_id, start_date) values ('cccccccc-0000-0000-0000-000000000001', current_date)$q$);
+select pg_temp.expect_fail('別人不能在我的學生底下新增課程', $q$insert into study_sessions (student_id, session_date) values ('eeeeeeee-0000-0000-0000-000000000001', current_date)$q$);
+update bible_students set notes = 'hack'; delete from study_sessions; delete from bible_students;
 update contacts set name = 'hack'; delete from contact_visits; delete from contacts;
 delete from monthly_reports;
 select pg_temp.expect_rows('別人只看到自己的 profile', $q$select 1 from profiles where id = '11111111-1111-1111-1111-111111111111'$q$, 0);
@@ -90,12 +105,14 @@ reset role;
 select pg_temp.expect_rows('別人改不到我的時間', $q$select 1 from ministry_entries where id = 'aaaaaaaa-0000-0000-0000-000000000001' and duration_minutes = 120$q$, 1);
 select pg_temp.expect_rows('別人刪不到我的紀錄', $q$select 1 from ministry_entries where user_id = '11111111-1111-1111-1111-111111111111'$q$, 4);
 select pg_temp.expect_rows('別人刪不到我的目標', $q$select 1 from service_year_goals$q$, 1);
-select pg_temp.expect_rows('別人刪不到我的月報告', $q$select 1 from monthly_reports$q$, 1);
+select pg_temp.expect_rows('別人刪不到我的月報告', $q$select 1 from monthly_reports$q$, 2);
 select pg_temp.expect_rows('別人改不到我的備份時間', $q$select 1 from profiles where last_backup_at is not null$q$, 1);
 select pg_temp.expect_rows('別人改不到也刪不到我的續訪', $q$select 1 from contacts where name = '王太太'$q$, 1);
 select pg_temp.expect_rows('別人刪不到我的探訪紀錄', $q$select 1 from contact_visits$q$, 2);
+select pg_temp.expect_rows('別人改不到刪不到我的學生', $q$select 1 from bible_students where notes is null$q$, 1);
+select pg_temp.expect_rows('別人刪不到我的課程紀錄', $q$select 1 from study_sessions$q$, 2);
 select pg_temp.expect_rows('別人改不到我的名字', $q$select 1 from profiles where display_name = '心萱'$q$, 1);
-select pg_temp.expect_rows('RLS 全部開啟', $q$select 1 from pg_class where relname in ('profiles','ministry_entries','service_year_goals','monthly_reports','contacts','contact_visits') and relrowsecurity$q$, 6);
+select pg_temp.expect_rows('RLS 全部開啟', $q$select 1 from pg_class where relname in ('profiles','ministry_entries','service_year_goals','monthly_reports','contacts','contact_visits','bible_students','study_sessions') and relrowsecurity$q$, 8);
 select pg_temp.expect_rows('anon 沒有任何資料表權限', $q$select 1 from information_schema.role_table_grants where grantee = 'anon' and table_schema = 'public'$q$, 0);
 
 -- 刪除續訪對象：探訪紀錄一起刪除
@@ -106,11 +123,24 @@ select pg_temp.expect_ok('刪除第二位續訪', $q$delete from contacts where 
 select pg_temp.expect_rows('刪除後探訪紀錄一起刪掉、其他人的不受影響', $q$select 1 from contact_visits$q$, 2);
 reset role;
 
--- 刪除帳號：資料一起刪除
+-- 刪除學生資料：課程一起刪，續訪保留
+set role authenticated; set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+select pg_temp.expect_ok('刪除學生資料', $q$delete from bible_students where id = 'eeeeeeee-0000-0000-0000-000000000001'$q$);
+select pg_temp.expect_rows('刪除學生後課程紀錄一起刪除', $q$select 1 from study_sessions$q$, 0);
+select pg_temp.expect_rows('刪除學生後續訪資料保留', $q$select 1 from contacts where id = 'cccccccc-0000-0000-0000-000000000001'$q$, 1);
+select pg_temp.expect_ok('刪除學生後就能刪除續訪', $q$delete from contacts where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
+reset role;
+
+-- 刪除帳號：資料一起刪除（先放一位還有學生資料的續訪，確認也能刪乾淨）
+set role authenticated; set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+select pg_temp.expect_ok('準備：續訪', $q$insert into contacts (id, name) values ('cccccccc-0000-0000-0000-000000000003', '刪帳號測試')$q$);
+select pg_temp.expect_ok('準備：學生', $q$insert into bible_students (id, contact_id, start_date) values ('eeeeeeee-0000-0000-0000-000000000003', 'cccccccc-0000-0000-0000-000000000003', current_date)$q$);
+select pg_temp.expect_ok('準備：課程', $q$insert into study_sessions (student_id, session_date) values ('eeeeeeee-0000-0000-0000-000000000003', current_date)$q$);
+reset role;
 set role authenticated; set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 select pg_temp.expect_ok('本人刪除帳號', $q$select public.delete_my_account()$q$);
 reset role;
-select pg_temp.expect_rows('刪帳號後不留任何紀錄', $q$select 1 from ministry_entries union all select 1 from service_year_goals union all select 1 from monthly_reports union all select 1 from contacts union all select 1 from contact_visits union all select 1 from profiles where id = '11111111-1111-1111-1111-111111111111'$q$, 0);
+select pg_temp.expect_rows('刪帳號後不留任何紀錄', $q$select 1 from ministry_entries union all select 1 from service_year_goals union all select 1 from monthly_reports union all select 1 from contacts union all select 1 from contact_visits union all select 1 from bible_students union all select 1 from study_sessions union all select 1 from profiles where id = '11111111-1111-1111-1111-111111111111'$q$, 0);
 select pg_temp.expect_rows('另一個帳號不受影響', $q$select 1 from auth.users where id = '22222222-2222-2222-2222-222222222222'$q$, 1);
 
 select (case when ok then 'PASS ' else 'FAIL ' end) || name from results;

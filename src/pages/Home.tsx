@@ -12,7 +12,8 @@ import { createEntry, listEntries, listRecent, updateEntry, type Entry } from '.
 import { getReport } from '../data/reports'
 import { getBackupStatus } from '../data/backup'
 import { listDueContacts, type Contact } from '../data/contacts'
-import { MapPin } from '../components/icons'
+import { MapPin, BookOpen } from '../components/icons'
+import { listDueStudents, type Student } from '../data/students'
 import { ReportSheet } from '../components/ReportSheet'
 import { FileText } from '../components/icons'
 import { useToast } from '../components/Toast'
@@ -26,7 +27,7 @@ function Tag({ e }: { e: Entry }) {
   return null
 }
 
-export function Home({ version, bump, onSettings, userId, onOpenContact }: { version: number; bump: () => void; onSettings: () => void; userId: string; onOpenContact: (id: string) => void }) {
+export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenStudent }: { version: number; bump: () => void; onSettings: () => void; userId: string; onOpenContact: (id: string) => void; onOpenStudent: (id: string) => void }) {
   const toast = useToast()
   const today = todayKey()
   const [view, setView] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m0: d.getMonth() } })
@@ -42,6 +43,7 @@ export function Home({ version, bump, onSettings, userId, onOpenContact }: { ver
   const [reportDue, setReportDue] = useState(false)
   const [backupDue, setBackupDue] = useState(false)
   const [due, setDue] = useState<Contact[]>([])
+  const [dueStudents, setDueStudents] = useState<Student[]>([])
   const lastMonth = useMemo(() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return { y: d.getFullYear(), m0: d.getMonth() } }, [])
 
   const grid = useMemo(() => calendarGrid(view.y, view.m0), [view])
@@ -78,7 +80,10 @@ export function Home({ version, bump, onSettings, userId, onOpenContact }: { ver
       .catch(() => {})
   }, [version, lastMonth])
 
-  useEffect(() => { listDueContacts(selected).then(setDue).catch(() => setDue([])) }, [selected, version])
+  useEffect(() => {
+    listDueContacts(selected).then(setDue).catch(() => setDue([]))
+    listDueStudents(selected).then(setDueStudents).catch(() => setDueStudents([]))
+  }, [selected, version])
 
   // 超過 30 天沒備份（從沒備份過就從開始使用那天算），首頁提醒
   useEffect(() => {
@@ -193,8 +198,22 @@ export function Home({ version, bump, onSettings, userId, onOpenContact }: { ver
           </ul>
         )}
 
-        {due.length > 0 && (
+        {dueStudents.length > 0 && (
           <div className={`${dayEntries.length || isToday ? 'mt-3 border-t border-line pt-3' : 'mt-3'}`}>
+            <p className="mb-1 text-sm text-muted">預計聖經課程</p>
+            {dueStudents.map(st => (
+              <button key={st.id} onClick={() => onOpenStudent(st.id)} className="flex w-full items-center gap-2 py-2 text-left">
+                <BookOpen size={16} className="shrink-0 text-sage-deep" />
+                <b className="shrink-0">{st.contact?.name}</b>
+                <span className="min-w-0 truncate text-sm text-muted">{st.current_progress}</span>
+                <ChevronRight size={16} className="ml-auto shrink-0 text-caramel-light" />
+              </button>
+            ))}
+          </div>
+        )}
+
+        {due.length > 0 && (
+          <div className={`${dayEntries.length || isToday || dueStudents.length ? 'mt-3 border-t border-line pt-3' : 'mt-3'}`}>
             <p className="mb-1 text-sm text-muted">預計續訪</p>
             {due.map(c => (
               <button key={c.id} onClick={() => onOpenContact(c.id)} className="flex w-full items-center gap-2 py-2 text-left">

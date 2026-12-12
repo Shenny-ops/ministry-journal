@@ -1,0 +1,185 @@
+import { useEffect, useMemo, useState } from 'react'
+import { ChevronLeft, ChevronRight, Plus, Pencil, Trash2, Search, BookOpen, MapPin } from '../components/icons'
+import { StudentSheet } from '../components/StudentSheet'
+import { SessionSheet } from '../components/SessionSheet'
+import { Confirm } from '../components/Sheet'
+import { deleteStudent, listSessions, listStudents, studentStatusLabel, STUDENT_STATUS, type Session, type Student, type StudentStatus } from '../data/students'
+import { fromKey, labelDay, todayKey } from '../lib/dates'
+import { friendlyError } from '../lib/errors'
+import { useToast } from '../components/Toast'
+
+function nextText(k: string | null, today: string): { text: string; tone: string } {
+  if (!k) return { text: '還沒排下次', tone: 'text-muted' }
+  const diff = Math.round((fromKey(k).getTime() - fromKey(today).getTime()) / 864e5)
+  if (diff === 0) return { text: `今天・${labelDay(k)}`, tone: 'font-bold text-sage-deep' }
+  if (diff < 0) return { text: `${labelDay(k)}・已過 ${-diff} 天`, tone: 'font-medium text-caramel' }
+  return { text: labelDay(k), tone: diff <= 7 ? 'text-sage-deep' : 'text-ink' }
+}
+
+interface Props {
+  version: number
+  bump: () => void
+  openId: string | null
+  setOpenId: (id: string | null) => void
+  onOpenContact: (id: string) => void
+}
+
+export function Students({ version, bump, openId, setOpenId, onOpenContact }: Props) {
+  const today = todayKey()
+  const [students, setStudents] = useState<Student[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [q, setQ] = useState('')
+  const [status, setStatus] = useState<StudentStatus | 'all'>('active')
+  const [sheet, setSheet] = useState<{ open: boolean; editing: Student | null }>({ open: false, editing: null })
+
+  useEffect(() => {
+    setLoading(true)
+    listStudents().then(s => { setStudents(s); setError(null) }).catch(e => setError(friendlyError(e))).finally(() => setLoading(false))
+  }, [version])
+
+  const list = useMemo(() => {
+    const kw = q.trim().toLowerCase()
+    return students
+      .filter(s => (status === 'all' || s.status === status) &&
+        (!kw || [s.contact?.name, s.study_material, s.current_progress, s.notes, s.contact?.area].some(v => v?.toLowerCase().includes(kw))))
+      .sort((a, b) => (a.next_session_date ?? '9999').localeCompare(b.next_session_date ?? '9999') || (a.contact?.name ?? '').localeCompare(b.contact?.name ?? '', 'zh-Hant'))
+  }, [students, q, status])
+
+  const open = students.find(s => s.id === openId)
+  if (openId && open) return <Detail student={open} onBack={() => setOpenId(null)} bump={bump} onOpenContact={onOpenContact} />
+
+  return (
+    <div className="mx-auto max-w-md px-4 pb-28">
+      <header className="safe-t flex items-end justify-between pt-4">
+        <div>
+          <p className="text-[0.7rem] font-medium tracking-wide text-caramel-light">Bible students</p>
+          <h1 className="text-xl font-bold text-caramel">聖經學生 <span className="tnum text-base font-medium text-muted">{students.filter(s => s.status === 'active').length} 位進行中</span></h1>
+        </div>
+        <button onClick={() => setSheet({ open: true, editing: null })} className="flex h-10 items-center gap-1 rounded-full bg-sage-deep px-4 text-sm font-bold text-white"><Plus size={17} />新增</button>
+      </header>
+
+      <div className="relative mt-4">
+        <Search size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="搜尋姓名、教材、進度" className="h-11 w-full rounded-xl border border-line bg-white/60 pr-3 pl-10" />
+      </div>
+      <div className="mt-3 grid grid-cols-4 gap-1 rounded-xl bg-card p-1 text-sm">
+        {[...STUDENT_STATUS, { id: 'all' as const, label: '全部' }].map(s => (
+          <button key={s.id} onClick={() => setStatus(s.id)} className={`h-9 rounded-lg font-medium ${status === s.id ? 'bg-paper text-caramel shadow-sm' : 'text-muted'}`}>{s.label}</button>
+        ))}
+      </div>
+
+      {error && <p className="mt-3 rounded-xl bg-card p-3 text-sm text-danger">{error}</p>}
+
+      <ul className="mt-3 divide-y divide-line">
+        {list.map(s => {
+          const n = nextText(s.next_session_date, today)
+          return (
+            <li key={s.id}>
+              <button onClick={() => setOpenId(s.id)} className="w-full py-3.5 text-left">
+                <div className="flex items-baseline justify-between gap-3">
+                  <b className="min-w-0 truncate text-[1.05rem]">{s.contact?.name ?? '（未命名）'}</b>
+                  {s.status !== 'active' && <span className="shrink-0 rounded bg-card px-1.5 text-xs text-muted">{studentStatusLabel(s.status)}</span>}
+                </div>
+                {(s.study_material || s.current_progress) && (
+                  <p className="mt-0.5 truncate text-sm text-muted">{s.study_material}{s.study_material && s.current_progress && '・'}<span className="text-caramel-light">{s.current_progress}</span></p>
+                )}
+                <div className="tnum mt-1 flex justify-between gap-2 text-sm">
+                  <span className={n.tone}>下次 {n.text}</span>
+                  {s.last_session_date && <span className="shrink-0 text-muted">上次 {labelDay(s.last_session_date)}</span>}
+                </div>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {!loading && list.length === 0 && (
+        <div className="mt-8 text-center text-muted">
+          <BookOpen size={28} className="mx-auto mb-2 text-beige" />
+          <p className="whitespace-pre-line leading-relaxed">{students.length ? '沒有符合的學生' : '還沒有聖經學生。\n可以按「新增」，或在續訪頁按「轉成聖經學生」。'}</p>
+        </div>
+      )}
+
+      <StudentSheet open={sheet.open} fromContact={null} editing={null} onClose={() => setSheet({ open: false, editing: null })} onSaved={id => { bump(); setOpenId(id) }} />
+    </div>
+  )
+}
+
+function Detail({ student: s, onBack, bump, onOpenContact }: { student: Student; onBack: () => void; bump: () => void; onOpenContact: (id: string) => void }) {
+  const toast = useToast()
+  const today = todayKey()
+  const [sessions, setSessions] = useState<Session[]>([])
+  const [ver, setVer] = useState(0)
+  const [ssheet, setSsheet] = useState<{ open: boolean; editing: Session | null }>({ open: false, editing: null })
+  const [edit, setEdit] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+
+  useEffect(() => { listSessions(s.id).then(setSessions).catch(e => toast(friendlyError(e), 'error')) }, [s.id, ver, toast])
+  const refresh = () => { setVer(v => v + 1); bump() }
+  const n = nextText(s.next_session_date, today)
+
+  async function remove() {
+    try { await deleteStudent(s.id); toast('已刪除學生資料，續訪資料仍保留'); setConfirm(false); onBack(); bump() }
+    catch (e) { toast(friendlyError(e), 'error') }
+  }
+
+  const Row = ({ label, value }: { label: string; value: string | null | undefined }) => value
+    ? <div className="flex justify-between gap-3 py-3"><span className="shrink-0 text-muted">{label}</span><span className="text-right">{value}</span></div> : null
+
+  return (
+    <div className="mx-auto max-w-md px-4 pb-28">
+      <header className="safe-t flex items-center justify-between pt-4">
+        <button onClick={onBack} className="-ml-2 flex h-11 items-center gap-0.5 pr-3 text-caramel"><ChevronLeft size={24} />聖經學生</button>
+        <button onClick={() => setEdit(true)} className="flex h-10 items-center gap-1 px-2 text-sm text-sage-deep"><Pencil size={15} />編輯</button>
+      </header>
+      <div className="mt-1 flex items-center gap-2">
+        <h1 className="text-2xl font-bold text-caramel">{s.contact?.name}</h1>
+        <span className={`rounded px-2 py-0.5 text-xs ${s.status === 'active' ? 'bg-sage-soft text-sage-deep' : 'bg-card text-muted'}`}>{studentStatusLabel(s.status)}</span>
+      </div>
+
+      <button onClick={() => onOpenContact(s.contact_id)} className="mt-3 flex w-full items-center gap-2 rounded-xl border border-line px-4 py-3 text-left text-sm">
+        <MapPin size={17} className="shrink-0 text-caramel-light" />
+        <span className="min-w-0 flex-1 truncate">{s.contact?.address || '地址、電話與探訪紀錄'}</span>
+        <span className="shrink-0 text-sage-deep">續訪資料</span><ChevronRight size={16} className="shrink-0 text-sage-deep" />
+      </button>
+
+      <section className="mt-3 divide-y divide-line">
+        <div className="flex justify-between gap-3 py-3"><span className="text-muted">下次上課</span><span className={`tnum ${n.tone}`}>{n.text}</span></div>
+        <Row label="目前進度" value={s.current_progress} />
+        <Row label="教材" value={s.study_material} />
+        <Row label="上課頻率" value={s.frequency} />
+        <Row label="開始日期" value={labelDay(s.start_date)} />
+        {s.notes && <div className="py-3"><p className="text-sm text-muted">備註</p><p className="mt-1 whitespace-pre-line">{s.notes}</p></div>}
+      </section>
+
+      <section className="mt-5">
+        <h2 className="font-bold">課程紀錄 <span className="tnum text-sm font-normal text-muted">{sessions.length} 次</span></h2>
+        <button onClick={() => setSsheet({ open: true, editing: null })} className="mt-3 flex h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-sage-deep font-bold text-white"><Plus size={18} />新增課程紀錄</button>
+        <ol className="mt-4 space-y-3">
+          {sessions.map(x => (
+            <li key={x.id}>
+              <button onClick={() => setSsheet({ open: true, editing: x })} className="w-full rounded-2xl border border-line p-4 text-left">
+                <div className="flex items-center justify-between gap-2">
+                  <b className="tnum text-caramel">{labelDay(x.session_date)}</b>
+                  <span className="flex items-center gap-2 text-sm">{x.progress && <span className="rounded bg-sage-soft px-1.5 text-sage-deep">{x.progress}</span>}<Pencil size={14} className="text-caramel-light" /></span>
+                </div>
+                {x.content && <p className="mt-1.5 whitespace-pre-line">{x.content}</p>}
+                {x.material && x.material !== s.study_material && <p className="mt-1 text-sm"><span className="text-muted">教材　</span>{x.material}</p>}
+                {x.notes && <p className="mt-1 text-sm text-muted">{x.notes}</p>}
+              </button>
+            </li>
+          ))}
+        </ol>
+        {sessions.length === 0 && <p className="mt-3 text-center text-sm text-muted">還沒有課程紀錄</p>}
+      </section>
+
+      <button onClick={() => setConfirm(true)} className="mx-auto mt-8 flex h-11 items-center gap-1.5 px-3 text-sm text-danger"><Trash2 size={16} />刪除學生資料</button>
+
+      <SessionSheet open={ssheet.open} student={s} editing={ssheet.editing} onClose={() => setSsheet({ open: false, editing: null })} onSaved={refresh} />
+      <StudentSheet open={edit} fromContact={null} editing={s} onClose={() => setEdit(false)} onSaved={() => bump()} />
+      <Confirm open={confirm}
+        text={`確定要刪除 ${s.contact?.name} 的學生資料嗎？${sessions.length ? `${sessions.length} 筆課程紀錄會一起刪除。` : ''}\n\n續訪資料和探訪紀錄會保留。如果只是停止上課，可以改成「已結束」。`}
+        okLabel="刪除" onOk={remove} onCancel={() => setConfirm(false)} />
+    </div>
+  )
+}

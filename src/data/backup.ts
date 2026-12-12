@@ -18,6 +18,8 @@ export interface BackupGoal { service_year: number; goal_hours: number; include_
 export interface BackupReport { month: string; bible_studies: number; sent_at: string | null }
 export interface BackupContact { id: string; name: string; address: string | null; area: string | null; phone: string | null; notes: string | null; status: string; first_contact_date: string | null; next_visit_date: string | null; lat: number | null; lng: number | null }
 export interface BackupVisit { id: string; contact_id: string; visit_date: string; discussion: string | null; scripture: string | null; reaction: string | null; follow_up_plan: string | null }
+export interface BackupStudent { id: string; contact_id: string; start_date: string; study_material: string | null; current_progress: string | null; frequency: string | null; notes: string | null; status: string; next_session_date: string | null }
+export interface BackupSession { id: string; student_id: string; session_date: string; material: string | null; content: string | null; progress: string | null; notes: string | null }
 export interface Backup {
   app: 'ministry-journal'
   version: 1
@@ -28,22 +30,26 @@ export interface Backup {
   monthly_reports: BackupReport[]
   contacts: BackupContact[]
   contact_visits: BackupVisit[]
+  bible_students: BackupStudent[]
+  study_sessions: BackupSession[]
 }
 
 export async function buildBackup(): Promise<Backup> {
-  const [profile, entries, goals, reports, contacts, visits] = await Promise.all([
+  const [profile, entries, goals, reports, contacts, visits, students, sessions] = await Promise.all([
     supabase.from('profiles').select('display_name').maybeSingle(),
     readAll<BackupEntry>('ministry_entries', 'id, entry_date, duration_minutes, notes, planned, category, created_at', 'entry_date'),
     readAll<BackupGoal>('service_year_goals', 'service_year, goal_hours, include_credit', 'service_year'),
     readAll<BackupReport>('monthly_reports', 'month, bible_studies, sent_at', 'month'),
     readAll<BackupContact>('contacts', 'id, name, address, area, phone, notes, status, first_contact_date, next_visit_date, lat, lng', 'created_at'),
     readAll<BackupVisit>('contact_visits', 'id, contact_id, visit_date, discussion, scripture, reaction, follow_up_plan', 'visit_date'),
+    readAll<BackupStudent>('bible_students', 'id, contact_id, start_date, study_material, current_progress, frequency, notes, status, next_session_date', 'created_at'),
+    readAll<BackupSession>('study_sessions', 'id, student_id, session_date, material, content, progress, notes', 'session_date'),
   ])
   if (profile.error) throw profile.error
   return {
     app: 'ministry-journal', version: 1, exported_at: new Date().toISOString(),
     profile: { display_name: (profile.data as { display_name: string | null } | null)?.display_name ?? null },
-    ministry_entries: entries, service_year_goals: goals, monthly_reports: reports, contacts, contact_visits: visits,
+    ministry_entries: entries, service_year_goals: goals, monthly_reports: reports, contacts, contact_visits: visits, bible_students: students, study_sessions: sessions,
   }
 }
 
@@ -74,7 +80,7 @@ export function parseBackup(text: string): Backup {
   let b: Backup
   try { b = JSON.parse(text) } catch { throw new Error('這不是傳道手帳的備份檔（無法讀取）') }
   if (b?.app !== 'ministry-journal' || !Array.isArray(b.ministry_entries)) throw new Error('這不是傳道手帳的備份檔')
-  b.service_year_goals ??= []; b.monthly_reports ??= []; b.contacts ??= []; b.contact_visits ??= []
+  b.service_year_goals ??= []; b.monthly_reports ??= []; b.contacts ??= []; b.contact_visits ??= []; b.bible_students ??= []; b.study_sessions ??= []
   return b
 }
 
@@ -84,6 +90,8 @@ export interface RestorePlan {
   reports: BackupReport[]
   contacts: BackupContact[]
   visits: BackupVisit[]
+  students: BackupStudent[]
+  sessions: BackupSession[]
   existing: { entries: number; goals: number; reports: number; contacts: number }
   name: string | null
 }
@@ -102,8 +110,14 @@ export async function planRestore(b: Backup): Promise<RestorePlan> {
   const contacts = b.contacts.filter(c => !cids.has(c.id))
   const known = new Set([...cids, ...contacts.map(c => c.id)])
   const visits = b.contact_visits.filter(v => !vids.has(v.id) && known.has(v.contact_id))
+  const sids = new Set(now.bible_students.map(x => x.id))
+  const studentContacts = new Set(now.bible_students.map(x => x.contact_id))
+  const students = b.bible_students.filter(x => !sids.has(x.id) && !studentContacts.has(x.contact_id) && known.has(x.contact_id))
+  const knownS = new Set([...sids, ...students.map(x => x.id)])
+  const xids = new Set(now.study_sessions.map(x => x.id))
+  const sessions = b.study_sessions.filter(x => !xids.has(x.id) && knownS.has(x.student_id))
   return {
-    entries, goals, reports, contacts, visits,
+    entries, goals, reports, contacts, visits, students, sessions,
     existing: { entries: b.ministry_entries.length - entries.length, goals: b.service_year_goals.length - goals.length, reports: b.monthly_reports.length - reports.length, contacts: b.contacts.length - contacts.length },
     name: !now.profile.display_name && b.profile?.display_name ? b.profile.display_name : null,
   }
@@ -131,6 +145,14 @@ export async function applyRestore(p: RestorePlan, userId: string): Promise<void
   }
   for (let i = 0; i < p.visits.length; i += 500) {
     const { error } = await supabase.from('contact_visits').insert(p.visits.slice(i, i + 500).map(({ id, contact_id, visit_date, discussion, scripture, reaction, follow_up_plan }) => ({ id, contact_id, visit_date, discussion, scripture, reaction, follow_up_plan })))
+    if (error && error.code !== '23505') throw error
+  }
+  for (let i = 0; i < p.students.length; i += 500) {
+    const { error } = await supabase.from('bible_students').insert(p.students.slice(i, i + 500).map(({ id, contact_id, start_date, study_material, current_progress, frequency, notes, status, next_session_date }) => ({ id, contact_id, start_date, study_material, current_progress, frequency, notes, status, next_session_date })))
+    if (error && error.code !== '23505') throw error
+  }
+  for (let i = 0; i < p.sessions.length; i += 500) {
+    const { error } = await supabase.from('study_sessions').insert(p.sessions.slice(i, i + 500).map(({ id, student_id, session_date, material, content, progress, notes }) => ({ id, student_id, session_date, material, content, progress, notes })))
     if (error && error.code !== '23505') throw error
   }
   if (p.name) {

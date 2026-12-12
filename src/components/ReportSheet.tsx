@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Minus, Plus, Check } from './icons'
 import { listEntries } from '../data/entries'
 import { getReport, saveReport, type MonthlyReport } from '../data/reports'
 import { getDisplayName, saveDisplayName } from '../data/profile'
+import { countStudiesInMonth } from '../data/students'
 import { CATEGORIES, isCredit } from '../lib/categories'
 import { monthKey, todayKey } from '../lib/dates'
 import { fmtLong } from '../lib/time'
@@ -28,7 +29,9 @@ export function ReportSheet({ open, initial, userId, onClose, onChanged }: Props
   const [ministry, setMinistry] = useState(0)
   const [credits, setCredits] = useState<{ label: string; min: number }[]>([])
   const [report, setReport] = useState<MonthlyReport | null>(null)
-  const [studies, setStudies] = useState(0)
+  const [auto, setAuto] = useState(0)
+  const [manual, setManual] = useState<number | null>(null)
+  const studies = manual ?? auto
   const [loading, setLoading] = useState(true)
 
   const first = `${m.y}-${pad(m.m0 + 1)}-01`
@@ -41,14 +44,14 @@ export function ReportSheet({ open, initial, userId, onClose, onChanged }: Props
     if (!open) return
     let alive = true
     setLoading(true)
-    Promise.all([listEntries(first, last), getReport(first)]).then(([list, r]) => {
+    Promise.all([listEntries(first, last), getReport(first), countStudiesInMonth(first, last).catch(() => 0)]).then(([list, r, n]) => {
       if (!alive) return
       const done = list.filter(e => !e.planned)
       setMinistry(done.filter(e => e.category === 'ministry').reduce((s, e) => s + e.duration_minutes, 0))
       setCredits(CATEGORIES.filter(c => isCredit(c.id))
         .map(c => ({ label: c.label, min: done.filter(e => e.category === c.id).reduce((s, e) => s + e.duration_minutes, 0) }))
         .filter(c => c.min > 0))
-      setReport(r); setStudies(r?.bible_studies ?? 0)
+      setReport(r); setAuto(n); setManual(r?.bible_studies ?? null)
     }).catch(e => toast(friendlyError(e), 'error')).finally(() => alive && setLoading(false))
     return () => { alive = false }
   }, [open, first, last, toast])
@@ -65,14 +68,14 @@ export function ReportSheet({ open, initial, userId, onClose, onChanged }: Props
   ].join('\n')
 
   async function persist(patch: Partial<MonthlyReport>) {
-    const next = { month: first, bible_studies: studies, sent_at: report?.sent_at ?? null, ...patch }
+    const next = { month: first, bible_studies: manual, sent_at: report?.sent_at ?? null, ...patch }
     await saveReport(next)
     setReport(next)
     onChanged()
   }
-  async function changeStudies(n: number) {
-    const v = Math.max(0, Math.min(99, n))
-    setStudies(v)
+  async function changeStudies(n: number | null) {
+    const v = n === null ? null : Math.max(0, Math.min(99, n))
+    setManual(v)
     try { await persist({ bible_studies: v }) } catch (e) { toast(friendlyError(e), 'error') }
   }
   async function blurName() {
@@ -120,6 +123,9 @@ export function ReportSheet({ open, initial, userId, onClose, onChanged }: Props
             <button onClick={() => changeStudies(studies + 1)} aria-label="增加聖經學生" className="grid h-10 w-10 place-items-center rounded-lg text-caramel active:bg-beige/50"><Plus size={18} /></button>
           </div>
         </Row>
+        <p className="pb-2 text-right text-xs text-muted">
+          {manual === null ? `自動計算：這個月有上課紀錄的學生 ${auto} 位` : <>已手動調整（自動計算是 {auto} 位）・<button onClick={() => changeStudies(null)} className="text-sage-deep underline">改回自動</button></>}
+        </p>
         <Row label="備註"><span className="text-sm text-sage-deep">{note}</span></Row>
       </div>
       <p className="mt-2 text-xs leading-relaxed text-muted">時間只算這個月已完成的傳道，規劃的不算；折抵時數放在備註。</p>

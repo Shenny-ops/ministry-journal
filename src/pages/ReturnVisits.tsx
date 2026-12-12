@@ -8,6 +8,9 @@ import { distance, fmtDistance, getPosition, mapLinks, type LatLng } from '../li
 import { fromKey, labelDay, todayKey } from '../lib/dates'
 import { friendlyError } from '../lib/errors'
 import { useToast } from '../components/Toast'
+import { StudentSheet } from '../components/StudentSheet'
+import { getStudentByContact, listStudents, type Student } from '../data/students'
+import { BookOpen } from '../components/icons'
 
 type Sort = 'next' | 'near' | 'name'
 
@@ -20,7 +23,7 @@ function nextLabel(k: string | null, today: string): { text: string; tone: strin
   return { text: labelDay(k), tone: 'text-ink' }
 }
 
-export function ReturnVisits({ version, bump, openId, setOpenId }: { version: number; bump: () => void; openId: string | null; setOpenId: (id: string | null) => void }) {
+export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }: { version: number; bump: () => void; openId: string | null; setOpenId: (id: string | null) => void; onOpenStudent: (id: string) => void }) {
   const toast = useToast()
   const today = todayKey()
   const [contacts, setContacts] = useState<Contact[]>([])
@@ -33,29 +36,33 @@ export function ReturnVisits({ version, bump, openId, setOpenId }: { version: nu
   const [here, setHere] = useState<LatLng | null>(null)
   const [locating, setLocating] = useState(false)
   const [sheet, setSheet] = useState<{ open: boolean; editing: Contact | null }>({ open: false, editing: null })
+  const [studentIds, setStudentIds] = useState<Set<string>>(new Set())
 
   useEffect(() => {
     setLoading(true)
     listContacts().then(c => { setContacts(c); setError(null) }).catch(e => setError(friendlyError(e))).finally(() => setLoading(false))
+    listStudents().then(st => setStudentIds(new Set(st.filter(x => x.status === 'active').map(x => x.contact_id)))).catch(() => {})
   }, [version])
+  // 已經轉成聖經學生（進行中）的人，預設不在續訪名單裡，改到「聖經學生」管理
+  const visible = (c: Contact) => status === 'all' || (c.status === status && !studentIds.has(c.id))
 
   const areas = useMemo(() => {
     const m = new Map<string, number>()
-    for (const c of contacts) if (c.area && (status === 'all' || c.status === status)) m.set(c.area, (m.get(c.area) ?? 0) + 1)
+    for (const c of contacts) if (c.area && visible(c)) m.set(c.area, (m.get(c.area) ?? 0) + 1)
     return [...m.entries()].sort((a, b) => b[1] - a[1])
-  }, [contacts, status])
+  }, [contacts, status, studentIds])
 
   const list = useMemo(() => {
     const kw = q.trim().toLowerCase()
     const out = contacts.filter(c =>
-      (status === 'all' || c.status === status) && (!area || c.area === area) &&
+      visible(c) && (!area || c.area === area) &&
       (!kw || [c.name, c.address, c.area, c.notes, c.phone].some(v => v?.toLowerCase().includes(kw))))
     const dist = (c: Contact) => here && c.lat != null && c.lng != null ? distance(here, { lat: c.lat, lng: c.lng }) : Infinity
     if (sort === 'near') out.sort((a, b) => dist(a) - dist(b))
     else if (sort === 'name') out.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'))
     else out.sort((a, b) => (a.next_visit_date ?? '9999').localeCompare(b.next_visit_date ?? '9999'))
     return out.map(c => ({ c, d: dist(c) }))
-  }, [contacts, q, area, status, sort, here])
+  }, [contacts, q, area, status, sort, here, studentIds])
 
   async function chooseNear() {
     setSort('near')
@@ -66,7 +73,7 @@ export function ReturnVisits({ version, bump, openId, setOpenId }: { version: nu
   }
 
   const open = contacts.find(c => c.id === openId)
-  if (openId && open) return <Detail contact={open} onBack={() => setOpenId(null)} bump={bump} onEdit={() => setSheet({ open: true, editing: open })} sheet={sheet} setSheet={setSheet} />
+  if (openId && open) return <Detail contact={open} onBack={() => setOpenId(null)} bump={bump} onEdit={() => setSheet({ open: true, editing: open })} sheet={sheet} setSheet={setSheet} onOpenStudent={onOpenStudent} />
 
   const withPos = contacts.filter(c => c.lat != null).length
   return (
@@ -74,7 +81,7 @@ export function ReturnVisits({ version, bump, openId, setOpenId }: { version: nu
       <header className="safe-t flex items-end justify-between pt-4">
         <div>
           <p className="text-[0.7rem] font-medium tracking-wide text-caramel-light">Return visits</p>
-          <h1 className="text-xl font-bold text-caramel">續訪 <span className="tnum text-base font-medium text-muted">{contacts.filter(c => c.status === 'active').length} 位持續中</span></h1>
+          <h1 className="text-xl font-bold text-caramel">續訪 <span className="tnum text-base font-medium text-muted">{contacts.filter(c => c.status === 'active' && !studentIds.has(c.id)).length} 位持續中</span></h1>
         </div>
         <button onClick={() => setSheet({ open: true, editing: null })} className="flex h-10 items-center gap-1 rounded-full bg-sage-deep px-4 text-sm font-bold text-white"><Plus size={17} />新增</button>
       </header>
@@ -127,6 +134,7 @@ export function ReturnVisits({ version, bump, openId, setOpenId }: { version: nu
                 <div className="flex items-baseline justify-between gap-3">
                   <b className="min-w-0 truncate text-[1.05rem]">{c.name}</b>
                   {sort === 'near' && Number.isFinite(d) ? <span className="tnum shrink-0 text-sm font-medium text-sage-deep">{fmtDistance(d)}</span>
+                    : studentIds.has(c.id) ? <span className="shrink-0 rounded bg-sage-soft px-1.5 text-xs text-sage-deep">聖經學生</span>
                     : c.status !== 'active' ? <span className="shrink-0 rounded bg-card px-1.5 text-xs text-muted">{statusLabel(c.status)}</span> : null}
                 </div>
                 {(c.area || c.address) && <p className="mt-0.5 truncate text-sm text-muted">{c.area && <span className="text-caramel-light">{c.area}・</span>}{c.address}</p>}
@@ -139,6 +147,9 @@ export function ReturnVisits({ version, bump, openId, setOpenId }: { version: nu
           )
         })}
       </ul>
+      {status === 'active' && studentIds.size > 0 && (
+        <p className="mt-2 text-center text-xs text-muted">另有 {studentIds.size} 位已轉成聖經學生，在「聖經學生」分頁或「全部」裡可以看到</p>
+      )}
       {!loading && list.length === 0 && (
         <div className="mt-8 text-center text-muted">
           <MapPin size={28} className="mx-auto mb-2 text-beige" />
@@ -151,9 +162,10 @@ export function ReturnVisits({ version, bump, openId, setOpenId }: { version: nu
   )
 }
 
-function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet }: {
+function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStudent }: {
   contact: Contact; onBack: () => void; bump: () => void; onEdit: () => void
   sheet: { open: boolean; editing: Contact | null }; setSheet: (s: { open: boolean; editing: Contact | null }) => void
+  onOpenStudent: (id: string) => void
 }) {
   const toast = useToast()
   const today = todayKey()
@@ -163,7 +175,10 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet }: {
   const [locating, setLocating] = useState(false)
   const [ver, setVer] = useState(0)
 
+  const [student, setStudent] = useState<Student | null | undefined>(undefined)
+  const [convert, setConvert] = useState(false)
   useEffect(() => { listVisits(c.id).then(setVisits).catch(e => toast(friendlyError(e), 'error')) }, [c.id, ver, toast])
+  useEffect(() => { getStudentByContact(c.id).then(setStudent).catch(() => setStudent(null)) }, [c.id, ver])
 
   const pos = c.lat != null && c.lng != null ? { lat: c.lat, lng: c.lng } : null
   const links = mapLinks(c.address, pos)
@@ -193,6 +208,19 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet }: {
         <span className={`rounded px-2 py-0.5 text-xs ${c.status === 'active' ? 'bg-sage-soft text-sage-deep' : 'bg-card text-muted'}`}>{statusLabel(c.status)}</span>
       </div>
       {c.area && <p className="mt-0.5 text-sm text-caramel-light">{c.area}</p>}
+
+      {student === null && (
+        <button onClick={() => setConvert(true)} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-sage-deep text-sm font-medium text-sage-deep">
+          <BookOpen size={16} />開始聖經課程・轉成聖經學生
+        </button>
+      )}
+      {student && (
+        <button onClick={() => onOpenStudent(student.id)} className="mt-3 flex w-full items-center gap-2 rounded-xl bg-sage-soft px-4 py-3 text-left text-sm">
+          <BookOpen size={17} className="shrink-0 text-sage-deep" />
+          <span className="flex-1 text-sage-deep"><b>聖經學生</b>{student.current_progress && `・${student.current_progress}`}</span>
+          <span className="shrink-0 text-sage-deep">課程紀錄 ›</span>
+        </button>
+      )}
 
       {/* 地址與導航 */}
       {(c.address || pos) && (
@@ -244,7 +272,8 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet }: {
 
       <VisitSheet open={vsheet.open} contactId={c.id} currentNext={c.next_visit_date} editing={vsheet.editing} onClose={() => setVsheet({ open: false, editing: null })} onSaved={refresh} />
       <ContactSheet open={sheet.open} editing={sheet.editing} onClose={() => setSheet({ open: false, editing: null })} onSaved={() => bump()} />
-      <Confirm open={confirm === 'delete'} text={`確定要刪除「${c.name}」嗎？${visits.length ? `${visits.length} 筆探訪紀錄也會一起刪除，` : ''}刪除後無法復原。\n\n如果只是不再拜訪，可以改成「已結束」保留紀錄。`} okLabel="刪除" onOk={remove} onCancel={() => setConfirm('')} />
+      <StudentSheet open={convert} fromContact={{ id: c.id, name: c.name }} editing={null} onClose={() => setConvert(false)} onSaved={id => { setVer(v => v + 1); bump(); onOpenStudent(id) }} />
+      <Confirm open={confirm === 'delete'} text={`確定要刪除「${c.name}」嗎？${visits.length ? `${visits.length} 筆探訪紀錄也會一起刪除，` : ''}刪除後無法復原。\n\n如果只是不再拜訪，可以改成「已結束」保留紀錄。${student ? '\n\n這位是聖經學生，要先刪除學生資料才能刪除。' : ''}`} okLabel="刪除" onOk={remove} onCancel={() => setConfirm('')} />
       <Confirm open={confirm === 'pos'} text="要用你現在的位置取代原本記下的位置嗎？" okLabel="重新記錄" tone="ok" onOk={savePos} onCancel={() => setConfirm('')} />
     </div>
   )

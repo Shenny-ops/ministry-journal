@@ -5,7 +5,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
 const key = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const ago = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return key(d) }
 
-const db: Record<string, Row[]> = { contacts: [], contact_visits: [], ministry_entries: [], service_year_goals: [], monthly_reports: [], profiles: [{ id: 'preview-user', display_name: '', last_backup_at: null, created_at: new Date(Date.now() - 400 * 864e5).toISOString() }] }
+const db: Record<string, Row[]> = { bible_students: [], study_sessions: [], contacts: [], contact_visits: [], ministry_entries: [], service_year_goals: [], monthly_reports: [], profiles: [{ id: 'preview-user', display_name: '', last_backup_at: null, created_at: new Date(Date.now() - 400 * 864e5).toISOString() }] }
 const ahead = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return key(d) }
 if (mode !== 'empty') {
   const notes = ['上午挨家挨戶', '下午續訪', '公共見證', '', '電話見證', '寫信']
@@ -47,6 +47,14 @@ if (mode !== 'empty') {
   V('c1', 6, '談到怎樣讓家庭更幸福', '以弗所書 5:33', '很認同，說先生最近工作壓力大', '帶〈家庭幸福〉手冊')
   V('c1', 20, '第一次見面，介紹網站', '詩篇 37:29', '願意下次再聊', '分享家庭的影片')
   V('c2', 10, '談到但以理書的預言', '但以理書 2:44', '問了很多問題', '準備一張預言時間表')
+  C('c7', '吳小姐', '桃園市桃園區中山路 50 號', '桃園區', null, 'active', 24.9890, 121.3120, null)
+  C('c8', '劉太太', '桃園市中壢區新生路 20 號', '中壢區', null, 'active', null, null, null)
+  db.bible_students.push({ id: 's1', contact_id: 'c7', start_date: ago(90), study_material: '聖經課程教材', current_progress: '第 6 課', frequency: '每週一次', notes: '喜歡先讀經文再討論', status: 'active', next_session_date: ahead(2), created_at: '' })
+  db.bible_students.push({ id: 's2', contact_id: 'c8', start_date: ago(40), study_material: '聖經課程教材', current_progress: '第 2 課', frequency: '每兩週一次', notes: null, status: 'active', next_session_date: ahead(0), created_at: '' })
+  const S = (sid: string, d: number, progress: string, content: string, notes: string | null) =>
+    db.study_sessions.push({ id: crypto.randomUUID(), student_id: sid, session_date: ago(d), material: '聖經課程教材', content, progress, notes, created_at: new Date(Date.now() - d * 864e5).toISOString() })
+  S('s1', 5, '第 6 課', '上帝的王國會帶來什麼', '問了很多關於樂園的問題'); S('s1', 12, '第 5 課', '聖經的作者是誰', null); S('s1', 33, '第 4 課', '禱告', null)
+  S('s2', 14, '第 2 課', '怎樣認識上帝', '第一次邀先生一起聽'); S('s2', 28, '第 1 課', '聖經能幫助我們', null)
   V('c3', 16, '在店門口聊了五分鐘', '啟示錄 21:4', '說最近親人過世', '帶關於復活的單張')
 }
 
