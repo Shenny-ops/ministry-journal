@@ -3,10 +3,11 @@ import { ChevronLeft, ChevronRight, Plus, Pencil, Trash2, Search, BookOpen, MapP
 import { StudentSheet } from '../components/StudentSheet'
 import { SessionSheet } from '../components/SessionSheet'
 import { Confirm } from '../components/Sheet'
-import { deleteStudent, setSkip, updateStudent, listSessions, listStudents, studentStatusLabel, STUDENT_STATUS, type Session, type Student, type StudentStatus } from '../data/students'
+import { deleteStudent, setSkip, setExtra, updateStudent, listSessions, listStudents, studentStatusLabel, STUDENT_STATUS, type Session, type Student, type StudentStatus } from '../data/students'
 import { fromKey, labelDay, todayKey } from '../lib/dates'
 import { friendlyError } from '../lib/errors'
 import { useToast } from '../components/Toast'
+import { RescheduleSheet } from '../components/RescheduleSheet'
 import { nextExpected, isRegular, upcoming } from '../lib/schedule'
 
 function nextText(k: string | null, today: string): { text: string; tone: string } {
@@ -121,10 +122,17 @@ function Detail({ student: s, onBack, bump, onOpenContact }: { student: Student;
   const n = nextText(exp, today)
 
   const [skips, setSkips] = useState<string[]>(s.skip_dates ?? [])
+  const [extras, setExtras] = useState<string[]>(s.extra_dates ?? [])
   useEffect(() => setSkips(s.skip_dates ?? []), [s.skip_dates])
-  const next4 = upcoming({ ...s, skip_dates: skips }, today, 4)
+  useEffect(() => setExtras(s.extra_dates ?? []), [s.extra_dates])
+  const next4 = upcoming({ ...s, skip_dates: skips, extra_dates: extras }, today, 6)
+  const [moving, setMoving] = useState<string | null>(null)
+  async function cancelExtra(date: string) {
+    try { setExtras(await setExtra({ ...s, extra_dates: extras, skip_dates: skips }, date, false)); bump(); toast('已取消這天的課') }
+    catch (e) { toast(friendlyError(e), 'error') }
+  }
   async function toggle(date: string, skipped: boolean) {
-    try { setSkips(await setSkip({ ...s, skip_dates: skips }, date, skipped)); bump(); toast(skipped ? '這次請假，之後照原本的節奏排課' : '已取消請假') }
+    try { setSkips(await setSkip({ ...s, skip_dates: skips }, date, skipped)); bump(); toast(skipped ? '這次請假，之後照原本的節奏排課' : '已恢復這次上課') }
     catch (e) { toast(friendlyError(e), 'error') }
   }
 
@@ -175,7 +183,7 @@ function Detail({ student: s, onBack, bump, onOpenContact }: { student: Student;
         {s.notes && <div className="py-3"><p className="text-sm text-muted">備註</p><p className="mt-1 whitespace-pre-line">{s.notes}</p></div>}
       </section>
 
-      {isRegular(s.frequency) && next4.length > 0 && (
+      {next4.length > 0 && (
         <section className="mt-5">
           <h2 className="font-bold">接下來的上課 <span className="text-sm font-normal text-muted">{s.frequency}</span></h2>
           <ul className="mt-2 divide-y divide-line rounded-2xl bg-card px-4">
@@ -183,13 +191,18 @@ function Detail({ student: s, onBack, bump, onOpenContact }: { student: Student;
               <li key={u.date} className="flex items-center justify-between gap-3 py-2.5">
                 <span className={`tnum flex items-center gap-2 ${u.skipped ? 'text-muted' : ''}`}>
                   <i className={`inline-block h-[7px] w-[7px] rounded-full ${u.skipped ? 'bg-beige' : 'bg-terracotta'}`} />
-                  {u.skipped ? <><s>{labelDay(u.date)}</s><span className="text-sm">請假</span></> : labelDay(u.date)}
+                  {u.skipped ? <><s>{labelDay(u.date)}</s><span className="text-sm">不上課</span></> : <>{labelDay(u.date)}{u.extra && <span className="rounded bg-terracotta-soft px-1.5 text-xs text-terracotta">自己排的</span>}</>}
                 </span>
-                <button onClick={() => toggle(u.date, !u.skipped)} className={`h-9 rounded-lg px-3 text-sm ${u.skipped ? 'text-sage-deep' : 'border border-line text-muted'}`}>{u.skipped ? '取消請假' : '請假'}</button>
+                {u.extra && !u.skipped
+                  ? <button onClick={() => cancelExtra(u.date)} className="h-9 rounded-lg border border-line px-3 text-sm text-muted">取消</button>
+                  : <span className="flex gap-1.5">
+                      {!u.skipped && isRegular(s.frequency) && <button onClick={() => setMoving(u.date)} className="h-9 rounded-lg border border-line px-3 text-sm text-muted">改期</button>}
+                      <button onClick={() => toggle(u.date, !u.skipped)} className={`h-9 rounded-lg px-3 text-sm ${u.skipped ? 'text-sage-deep' : 'border border-line text-muted'}`}>{u.skipped ? '取消請假' : '請假'}</button>
+                    </span>}
               </li>
             ))}
           </ul>
-          <p className="mt-1.5 text-xs text-muted">請假只會跳過那一次，之後照原本的節奏排課。要改上課的星期，到「編輯」修改下次上課日期。</p>
+          <p className="mt-1.5 text-xs text-muted">請假只會跳過那一次；改期可以選只改這次或之後都改。時間不固定的話，可以在首頁月曆點某一天，按「排續訪／聖經課程」自己排。</p>
         </section>
       )}
 
@@ -216,6 +229,7 @@ function Detail({ student: s, onBack, bump, onOpenContact }: { student: Student;
 
       <button onClick={() => setConfirm(true)} className="mx-auto mt-8 flex h-11 items-center gap-1.5 px-3 text-sm text-danger"><Trash2 size={16} />刪除學生資料</button>
 
+      <RescheduleSheet student={moving ? { ...s, skip_dates: skips, extra_dates: extras } : null} from={moving ?? today} onClose={() => setMoving(null)} onSaved={() => bump()} />
       <SessionSheet open={ssheet.open} student={s} editing={ssheet.editing} onClose={() => setSsheet({ open: false, editing: null })} onSaved={refresh} />
       <StudentSheet open={edit} fromContact={null} editing={s} onClose={() => setEdit(false)} onSaved={() => bump()} />
       <Confirm open={confirm}

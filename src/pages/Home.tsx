@@ -11,11 +11,15 @@ import { CATEGORIES, catLabel, catShort, catStyle, isCredit, isLeave, type Categ
 import { createEntry, listEntries, listPendingPlans, listRecent, updateEntry, type Entry } from '../data/entries'
 import { PendingPlans } from '../components/PendingPlans'
 import { NotHomeSheet } from '../components/NotHomeSheet'
+import { ScheduleSheet } from '../components/ScheduleSheet'
+import { RescheduleSheet } from '../components/RescheduleSheet'
+import { CalendarPlus } from '../components/icons'
+import { updateContact } from '../data/contacts'
 import { getReport } from '../data/reports'
 import { getBackupStatus } from '../data/backup'
 import { listContacts, type Contact } from '../data/contacts'
 import { MapPin, BookOpen } from '../components/icons'
-import { listStudents, setSkip, type Student } from '../data/students'
+import { listStudents, setSkip, setExtra, type Student } from '../data/students'
 import { projectedDates } from '../lib/schedule'
 import { ReportSheet } from '../components/ReportSheet'
 import { FileText } from '../components/icons'
@@ -39,6 +43,8 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
   const [sheet, setSheet] = useState<{ open: boolean; editing: Entry | null; confirming?: boolean }>({ open: false, editing: null })
   const [pending, setPending] = useState<Entry[]>([])
   const [notHome, setNotHome] = useState<{ id: string; name: string } | null>(null)
+  const [scheduling, setScheduling] = useState(false)
+  const [moving, setMoving] = useState<Student | null>(null)
   const [quick, setQuick] = useState(0)
   const [quickCat, setQuickCat] = useState<Category>('ministry')
   const [quickBusy, setQuickBusy] = useState(false)
@@ -116,11 +122,23 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
   const due = visitMap.get(selected) ?? []
   const dueStudents = studyMap.get(selected) ?? []
 
+  async function cancelExtra(st: Student) {
+    try {
+      const next = await setExtra(st, selected, false)
+      setStudents(list => list.map(x => x.id === st.id ? { ...x, extra_dates: next } : x))
+      toast(`已取消 ${st.contact?.name} 這天的課`)
+    } catch (e) { toast(friendlyError(e), 'error') }
+  }
+  async function cancelVisit(c: Contact) {
+    try { await updateContact(c.id, { next_visit_date: null }); toast(`已取消 ${c.name} 這天的續訪`); bump() }
+    catch (e) { toast(friendlyError(e), 'error') }
+  }
+
   async function toggleSkip(st: Student, skipped: boolean) {
     try {
       const next = await setSkip(st, selected, skipped)
       setStudents(list => list.map(x => x.id === st.id ? { ...x, skip_dates: next } : x))
-      toast(skipped ? `${st.contact?.name} 這次請假，之後照原本的節奏排課` : '已取消請假')
+      toast(skipped ? `${st.contact?.name} 這次請假，之後照原本的節奏排課` : '已恢復這次上課')
     } catch (e) { toast(friendlyError(e), 'error') }
   }
 
@@ -252,16 +270,21 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
                   <b className="shrink-0">{st.contact?.name}</b>
                   <span className="min-w-0 truncate text-sm text-muted">{st.current_progress}{st.next_session_date !== selected && st.frequency ? `・${st.frequency}` : ''}</span>
                 </button>
-                {selected >= today && st.frequency && st.frequency !== '不固定' && (
-                  <button onClick={() => toggleSkip(st, true)} className="h-9 shrink-0 rounded-lg border border-line px-3 text-sm text-muted">請假</button>
+                {selected >= today && (st.extra_dates ?? []).includes(selected) ? (
+                  <button onClick={() => cancelExtra(st)} className="h-9 shrink-0 rounded-lg border border-line px-3 text-sm text-muted">取消</button>
+                ) : selected >= today && st.frequency && st.frequency !== '不固定' && (
+                  <span className="flex shrink-0 gap-1.5">
+                    <button onClick={() => setMoving(st)} className="h-9 rounded-lg border border-line px-2.5 text-sm text-muted">改期</button>
+                    <button onClick={() => toggleSkip(st, true)} className="h-9 rounded-lg border border-line px-2.5 text-sm text-muted">請假</button>
+                  </span>
                 )}
               </div>
             ))}
             {skippedStudents.map(st => (
               <div key={st.id} className="flex items-center gap-2 py-2">
                 <BookOpen size={16} className="shrink-0 text-beige" />
-                <span className="min-w-0 flex-1 truncate text-muted"><s>{st.contact?.name}</s><span className="ml-2 text-sm">這次請假</span></span>
-                <button onClick={() => toggleSkip(st, false)} className="h-9 shrink-0 px-2 text-sm text-sage-deep">取消請假</button>
+                <span className="min-w-0 flex-1 truncate text-muted"><s>{st.contact?.name}</s><span className="ml-2 text-sm">這次不上課</span></span>
+                <button onClick={() => toggleSkip(st, false)} className="h-9 shrink-0 px-2 text-sm text-sage-deep">恢復</button>
               </div>
             ))}
           </div>
@@ -279,8 +302,10 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
                     <span className="tnum block truncate text-xs text-muted">{c.area ? `${c.area}・` : ''}{c.last_visit_date ? `上次 ${labelDay(c.last_visit_date)}${c.last_not_home ? '（不在家）' : ''}` : c.first_contact_date ? `第一次 ${labelDay(c.first_contact_date)}` : '還沒有拜訪紀錄'}</span>
                   </span>
                 </button>
-                {selected <= today && (
+                {selected <= today ? (
                   <button onClick={() => setNotHome({ id: c.id, name: c.name })} className="h-9 shrink-0 rounded-lg border border-line px-3 text-sm text-stone">不在家</button>
+                ) : (
+                  <button onClick={() => cancelVisit(c)} className="h-9 shrink-0 rounded-lg border border-line px-3 text-sm text-muted">取消</button>
                 )}
               </div>
             ))}
@@ -297,6 +322,11 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
           </>
         ) : (
           <button onClick={() => setSheet({ open: true, editing: null })} className="mt-2 h-10 w-full text-sm text-sage-deep">加上備註再記錄</button>
+        )}
+        {selected >= today && (
+          <button onClick={() => setScheduling(true)} className="mt-2 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line text-sm text-caramel">
+            <CalendarPlus size={16} />排續訪／聖經課程
+          </button>
         )}
       </section>
 
@@ -337,6 +367,8 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
         )}
       </section>
 
+      <RescheduleSheet student={moving} from={selected} onClose={() => setMoving(null)} onSaved={bump} />
+      <ScheduleSheet open={scheduling} date={selected} students={students} contacts={contacts} onClose={() => setScheduling(false)} onSaved={bump} />
       <NotHomeSheet contact={notHome} date={selected} onClose={() => setNotHome(null)} onSaved={bump} />
       <ReportSheet open={reportOpen} initial={lastMonth} userId={userId} onClose={() => setReportOpen(false)} onChanged={bump} />
       <EntrySheet open={sheet.open} date={selected} editing={sheet.editing} confirming={sheet.confirming}

@@ -77,6 +77,7 @@ select pg_temp.expect_fail('課程日期不能是未來', $q$insert into study_s
 select pg_temp.expect_fail('有學生資料時不能直接刪續訪對象', $q$delete from contacts where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
 select pg_temp.expect_fail('學生資料不能改到別的聯絡人', $q$update bible_students set contact_id = gen_random_uuid()$q$);
 select pg_temp.expect_ok('請假（加入跳過日期）', $q$update bible_students set skip_dates = array[current_date + 7] where id = 'eeeeeeee-0000-0000-0000-000000000001'$q$);
+select pg_temp.expect_ok('手動加排上課日', $q$update bible_students set extra_dates = array[current_date + 3] where id = 'eeeeeeee-0000-0000-0000-000000000001'$q$);
 select pg_temp.expect_rows('請假日期有存下來', $q$select 1 from bible_students where cardinality(skip_dates) = 1$q$, 1);
 select pg_temp.expect_ok('月報告聖經學生可以留空（自動計算）', $q$insert into monthly_reports (month, bible_studies) values ('2026-09-01', null)$q$);
 
@@ -92,7 +93,7 @@ select pg_temp.expect_rows('別人讀不到我的學生', $q$select 1 from bible
 select pg_temp.expect_rows('別人讀不到我的課程紀錄', $q$select 1 from study_sessions$q$, 0);
 select pg_temp.expect_fail('別人不能把我的續訪轉成他的學生', $q$insert into bible_students (contact_id, start_date) values ('cccccccc-0000-0000-0000-000000000001', current_date)$q$);
 select pg_temp.expect_fail('別人不能在我的學生底下新增課程', $q$insert into study_sessions (student_id, session_date) values ('eeeeeeee-0000-0000-0000-000000000001', current_date)$q$);
-update bible_students set notes = 'hack', skip_dates = '{}'; delete from study_sessions; delete from bible_students;
+update bible_students set notes = 'hack', skip_dates = '{}', extra_dates = '{}'; delete from study_sessions; delete from bible_students;
 update contacts set name = 'hack'; delete from contact_visits; delete from contacts;
 delete from monthly_reports;
 select pg_temp.expect_rows('別人只看到自己的 profile', $q$select 1 from profiles where id = '11111111-1111-1111-1111-111111111111'$q$, 0);
@@ -119,7 +120,7 @@ select pg_temp.expect_rows('別人刪不到我的月報告', $q$select 1 from mo
 select pg_temp.expect_rows('別人改不到我的備份時間', $q$select 1 from profiles where last_backup_at is not null$q$, 1);
 select pg_temp.expect_rows('別人改不到也刪不到我的續訪', $q$select 1 from contacts where name = '王太太'$q$, 1);
 select pg_temp.expect_rows('別人刪不到我的探訪紀錄', $q$select 1 from contact_visits$q$, 3);
-select pg_temp.expect_rows('別人改不到刪不到我的學生', $q$select 1 from bible_students where notes is null and cardinality(skip_dates) = 1$q$, 1);
+select pg_temp.expect_rows('別人改不到刪不到我的學生', $q$select 1 from bible_students where notes is null and cardinality(skip_dates) = 1 and cardinality(extra_dates) = 1$q$, 1);
 select pg_temp.expect_rows('別人刪不到我的課程紀錄', $q$select 1 from study_sessions$q$, 2);
 select pg_temp.expect_rows('別人改不到我的名字', $q$select 1 from profiles where display_name = '心萱'$q$, 1);
 select pg_temp.expect_rows('RLS 全部開啟', $q$select 1 from pg_class where relname in ('profiles','ministry_entries','service_year_goals','monthly_reports','contacts','contact_visits','bible_students','study_sessions') and relrowsecurity$q$, 8);

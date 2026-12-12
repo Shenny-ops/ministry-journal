@@ -19,7 +19,7 @@ export interface BackupGoal { service_year: number; goal_hours: number; include_
 export interface BackupReport { month: string; bible_studies: number; sent_at: string | null }
 export interface BackupContact { id: string; name: string; address: string | null; area: string | null; phone: string | null; notes: string | null; status: string; first_contact_date: string | null; next_visit_date: string | null; lat: number | null; lng: number | null; geo_source?: string | null; interest?: number }
 export interface BackupVisit { id: string; contact_id: string; visit_date: string; discussion: string | null; scripture: string | null; reaction: string | null; follow_up_plan: string | null; not_home?: boolean }
-export interface BackupStudent { id: string; contact_id: string; start_date: string; study_material: string | null; current_progress: string | null; frequency: string | null; notes: string | null; status: string; next_session_date: string | null; skip_dates?: string[] | null }
+export interface BackupStudent { id: string; contact_id: string; start_date: string; study_material: string | null; current_progress: string | null; frequency: string | null; notes: string | null; status: string; next_session_date: string | null; skip_dates?: string[] | null; extra_dates?: string[] | null }
 export interface BackupSession { id: string; student_id: string; session_date: string; material: string | null; content: string | null; progress: string | null; notes: string | null }
 export interface Backup {
   app: 'ministry-journal'
@@ -43,7 +43,7 @@ export async function buildBackup(): Promise<Backup> {
     readAll<BackupReport>('monthly_reports', 'month, bible_studies, sent_at', 'month'),
     readAll<BackupContact>('contacts', 'id, name, address, area, phone, notes, status, interest, first_contact_date, next_visit_date, lat, lng, geo_source', 'created_at'),
     readAll<BackupVisit>('contact_visits', 'id, contact_id, visit_date, discussion, scripture, reaction, follow_up_plan, not_home', 'visit_date'),
-    readAll<BackupStudent>('bible_students', 'id, contact_id, start_date, study_material, current_progress, frequency, notes, status, next_session_date, skip_dates', 'created_at'),
+    readAll<BackupStudent>('bible_students', 'id, contact_id, start_date, study_material, current_progress, frequency, notes, status, next_session_date, skip_dates, extra_dates', 'created_at'),
     readAll<BackupSession>('study_sessions', 'id, student_id, session_date, material, content, progress, notes', 'session_date'),
   ])
   if (profile.error) throw profile.error
@@ -149,7 +149,7 @@ export async function applyRestore(p: RestorePlan, userId: string): Promise<void
     if (error && error.code !== '23505') throw error
   }
   for (let i = 0; i < p.students.length; i += 500) {
-    const { error } = await supabase.from('bible_students').insert(p.students.slice(i, i + 500).map(({ id, contact_id, start_date, study_material, current_progress, frequency, notes, status, next_session_date, skip_dates }) => ({ id, contact_id, start_date, study_material, current_progress, frequency, notes, status, next_session_date, skip_dates: skip_dates ?? [] })))
+    const { error } = await supabase.from('bible_students').insert(p.students.slice(i, i + 500).map(({ id, contact_id, start_date, study_material, current_progress, frequency, notes, status, next_session_date, skip_dates, extra_dates }) => ({ id, contact_id, start_date, study_material, current_progress, frequency, notes, status, next_session_date, skip_dates: skip_dates ?? [], extra_dates: extra_dates ?? [] })))
     if (error && error.code !== '23505') throw error
   }
   for (let i = 0; i < p.sessions.length; i += 500) {

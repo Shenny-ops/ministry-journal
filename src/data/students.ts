@@ -21,6 +21,8 @@ export interface Student {
   status: StudentStatus
   next_session_date: string | null
   skip_dates: string[] | null
+  /** 手動加排的上課日（時間不固定的學生） */
+  extra_dates: string[] | null
   created_at: string
   contact?: { name: string; area: string | null; address: string | null; phone: string | null }
   last_session_date?: string | null
@@ -36,7 +38,7 @@ export interface Session {
   created_at: string
 }
 
-const SCOLS = 'id, contact_id, start_date, study_material, current_progress, frequency, notes, status, next_session_date, skip_dates, created_at'
+const SCOLS = 'id, contact_id, start_date, study_material, current_progress, frequency, notes, status, next_session_date, skip_dates, extra_dates, created_at'
 const XCOLS = 'id, student_id, session_date, material, content, progress, notes, created_at'
 
 export type StudentInput = Pick<Student, 'start_date' | 'study_material' | 'current_progress' | 'frequency' | 'notes' | 'status' | 'next_session_date'>
@@ -93,6 +95,46 @@ export async function setSkip(s: Student, date: string, skipped: boolean): Promi
   const { error } = await supabase.from('bible_students').update({ skip_dates: next }).eq('id', s.id)
   if (error) throw error
   return next
+}
+
+/** 在某天加排或取消加排一次上課；順便清掉已經過去的日子 */
+export async function setExtra(s: Student, date: string, on: boolean): Promise<string[]> {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const d = new Date()
+  const today = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  const set = new Set((s.extra_dates ?? []).filter(x => x >= today))
+  if (on) set.add(date); else set.delete(date)
+  const next = [...set].sort()
+  // 加排的日子如果之前被標成請假，順便取消請假
+  const skips = on ? (s.skip_dates ?? []).filter(x => x !== date) : (s.skip_dates ?? [])
+  const { error } = await supabase.from('bible_students').update({ extra_dates: next, skip_dates: skips }).eq('id', s.id)
+  if (error) throw error
+  return next
+}
+
+/**
+ * 改期：
+ * - once：只改這一次（原本那天標成請假，新的日子加排），之後照原本節奏
+ * - all：這次和之後都改（從新日子開始照同樣頻率重新排；原本節奏之後的請假日一併清掉）
+ */
+export async function moveSession(s: Student, from: string, to: string, mode: 'once' | 'all'): Promise<Pick<Student, 'skip_dates' | 'extra_dates' | 'next_session_date'>> {
+  let patch: Pick<Student, 'skip_dates' | 'extra_dates' | 'next_session_date'>
+  if (mode === 'once') {
+    patch = {
+      skip_dates: [...new Set([...(s.skip_dates ?? []).filter(d => d !== to), from])].sort(),
+      extra_dates: [...new Set([...(s.extra_dates ?? []).filter(d => d !== from), to])].sort(),
+      next_session_date: s.next_session_date,
+    }
+  } else {
+    patch = {
+      skip_dates: (s.skip_dates ?? []).filter(d => d < from),
+      extra_dates: (s.extra_dates ?? []).filter(d => d !== from && d !== to),
+      next_session_date: to,
+    }
+  }
+  const { error } = await supabase.from('bible_students').update(patch).eq('id', s.id)
+  if (error) throw error
+  return patch
 }
 
 export async function deleteStudent(id: string): Promise<void> {
