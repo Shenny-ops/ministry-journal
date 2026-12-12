@@ -241,6 +241,11 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
     catch (e) { toast(e instanceof Error && /定位|位置/.test(e.message) ? e.message : friendlyError(e), 'error') }
     finally { setLocating(false) }
   }
+  async function clearNext() {
+    try { await updateContact(c.id, { next_visit_date: null }); toast('已清除下次探訪日期'); bump() }
+    catch (e) { toast(friendlyError(e), 'error') }
+  }
+
   async function setInterest(v: number) {
     try { await updateContact(c.id, { interest: v }); bump() }
     catch (e) { toast(friendlyError(e), 'error') }
@@ -321,7 +326,11 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
 
       <section className="mt-4 divide-y divide-line">
         <div className="flex justify-between gap-3 py-3"><span className="text-muted">上次拜訪</span><span className="tnum text-right">{visits[0] ? lastLabel(visits[0].visit_date, today) : c.first_contact_date ? `${lastLabel(c.first_contact_date, today)}（第一次）` : '還沒有拜訪紀錄'}{visits[0]?.not_home && <span className="block text-xs text-stone">不在家</span>}</span></div>
-        <div className="flex justify-between gap-3 py-3"><span className="text-muted">下次探訪</span><span className={`tnum ${n.tone}`}>{n.text}</span></div>
+        <div className="flex items-center justify-between gap-3 py-3"><span className="text-muted">下次探訪</span>
+          <span className="flex items-center gap-2"><span className={`tnum ${n.tone}`}>{n.text}</span>
+            {c.next_visit_date && <button onClick={clearNext} className="h-8 rounded-lg border border-line px-2 text-xs text-muted">清除</button>}
+          </span>
+        </div>
         {c.phone && (
           <div className="flex items-center justify-between gap-3 py-3"><span className="text-muted">聯絡方式</span>
             <a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`} className="flex items-center gap-1.5 text-sage-deep"><Phone size={15} />{c.phone}</a></div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Sheet } from './Sheet'
-import { Field, inputCls } from './Field'
+import { Field, OptionalDate, inputCls } from './Field'
 import { createVisit, updateContact } from '../data/contacts'
 import { fromKey, labelDay, toKey, todayKey } from '../lib/dates'
 import { friendlyError } from '../lib/errors'
@@ -56,7 +56,7 @@ export function NotHomeSheet({ contact, date, onClose, onSaved }: { contact: { i
                 className={`h-10 rounded-lg text-sm font-medium ${next === o.v ? 'bg-sage-deep text-white' : 'text-muted'}`}>{o.label}</button>
             ))}
           </div>
-          <input type="date" value={next} onChange={e => setNext(e.target.value)} aria-label="自己選下次日期" className={`${inputCls} mt-2`} />
+          <div className="mt-2"><OptionalDate value={next} onChange={setNext} label="下次日期" /></div>
           <p className="mt-1 text-xs text-muted">{next ? `下次探訪：${labelDay(next)}` : '先不排下次探訪'}</p>
         </div>
       </div>

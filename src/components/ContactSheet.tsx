@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Sheet } from './Sheet'
-import { Field, inputCls, areaCls } from './Field'
+import { Field, OptionalDate, inputCls, areaCls } from './Field'
 import { Stars } from './Stars'
 import { createContact, updateContact, geocodeContact, STATUS, type Contact, type ContactStatus } from '../data/contacts'
 import { parseArea, getPosition, type LatLng } from '../lib/geo'
@@ -90,10 +90,8 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
           <input value={area} onChange={e => { setArea(e.target.value); setAreaTouched(true) }} maxLength={30} placeholder="例如：中壢區" className={inputCls} />
         </Field>
         <Field label="電話或聯絡方式（選填）"><input value={phone} onChange={e => setPhone(e.target.value)} maxLength={60} inputMode="tel" className={inputCls} /></Field>
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="第一次拜訪"><input type="date" value={first} max={todayKey()} onChange={e => setFirst(e.target.value)} className={inputCls} /></Field>
-          <Field label="下次預計探訪"><input type="date" value={next} onChange={e => setNext(e.target.value)} className={inputCls} /></Field>
-        </div>
+        <Field label="第一次拜訪"><OptionalDate value={first} max={todayKey()} onChange={setFirst} label="第一次拜訪" /></Field>
+        <Field label="下次預計探訪" hint={next ? '' : '沒有要排可以空著'}><OptionalDate value={next} onChange={setNext} label="下次預計探訪" /></Field>
         <div>
           <span className="mb-1 flex items-baseline justify-between text-sm text-muted">興趣程度<span className="text-xs">再點同一顆星可以清除</span></span>
           <div className="-ml-2"><Stars value={interest} onChange={setInterest} /></div>

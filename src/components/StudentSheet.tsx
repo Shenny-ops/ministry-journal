@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Sheet } from './Sheet'
-import { Field, inputCls, areaCls } from './Field'
+import { Field, OptionalDate, inputCls, areaCls } from './Field'
 import { createStudentFromContact, createStudentWithContact, updateStudent, STUDENT_STATUS, type Student, type StudentStatus } from '../data/students'
 import { parseArea } from '../lib/geo'
 import { todayKey } from '../lib/dates'
@@ -73,10 +73,8 @@ export function StudentSheet({ open, fromContact, editing, onClose, onSaved }: P
           <Field label="電話或聯絡方式（選填）"><input value={phone} onChange={e => setPhone(e.target.value)} maxLength={60} inputMode="tel" className={inputCls} /></Field>
           <p className="text-xs text-muted">如果這位原本就在續訪名單裡，請到他的續訪頁按「轉成聖經學生」，才不會重複建立。</p>
         </>}
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="開始日期"><input type="date" value={start} max={todayKey()} onChange={e => setStart(e.target.value)} className={inputCls} /></Field>
-          <Field label="下次上課"><input type="date" value={next} onChange={e => setNext(e.target.value)} className={inputCls} /></Field>
-        </div>
+        <Field label="開始日期"><input type="date" value={start} max={todayKey()} onChange={e => setStart(e.target.value)} className={inputCls} /></Field>
+        <Field label="下次上課"><OptionalDate value={next} onChange={setNext} label="下次上課" /></Field>
         <Field label="使用的教材"><input value={material} onChange={e => setMaterial(e.target.value)} maxLength={100} placeholder="例如：教材名稱" className={inputCls} /></Field>
         <Field label="目前進度"><input value={progress} onChange={e => setProgress(e.target.value)} maxLength={100} placeholder="例如：第 5 課" className={inputCls} /></Field>
         <Field label="上課頻率" hint="固定頻率會自動排出之後的上課日">
