@@ -19,20 +19,21 @@ export function VisitSheet({ open, contactId, currentNext, editing, onClose, onS
   const [plan, setPlan] = useState('')
   const [next, setNext] = useState('')
   const [busy, setBusy] = useState(false)
+  const [notHome, setNotHome] = useState(false)
   const [confirm, setConfirm] = useState(false)
 
   useEffect(() => {
     if (!open) return
     setId(crypto.randomUUID())
     setDate(editing?.visit_date ?? todayKey()); setDiscussion(editing?.discussion ?? ''); setScripture(editing?.scripture ?? '')
-    setReaction(editing?.reaction ?? ''); setPlan(editing?.follow_up_plan ?? '')
+    setReaction(editing?.reaction ?? ''); setPlan(editing?.follow_up_plan ?? ''); setNotHome(editing?.not_home ?? false)
     setNext(editing ? (currentNext ?? '') : '')
   }, [open, editing, currentNext])
 
   async function save() {
     if (busy || !date || date > todayKey()) return
     setBusy(true)
-    const input = { visit_date: date, discussion: discussion.trim() || null, scripture: scripture.trim() || null, reaction: reaction.trim() || null, follow_up_plan: plan.trim() || null }
+    const input = { visit_date: date, discussion: discussion.trim() || null, scripture: scripture.trim() || null, reaction: reaction.trim() || null, follow_up_plan: plan.trim() || null, not_home: notHome }
     try {
       if (editing) await updateVisit(editing.id, input)
       else await createVisit(id, contactId, input)
@@ -52,8 +53,11 @@ export function VisitSheet({ open, contactId, currentNext, editing, onClose, onS
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} title={editing ? '編輯探訪紀錄' : '新增探訪紀錄'}>
+      <Sheet open={open} onClose={onClose} title={editing ? (notHome ? '編輯紀錄（不在家）' : '編輯探訪紀錄') : '新增探訪紀錄'}>
         <div className="space-y-3">
+          <label className="flex items-center gap-2.5 text-sm">
+            <input type="checkbox" checked={notHome} onChange={e => setNotHome(e.target.checked)} className="h-5 w-5 accent-[#8F8880]" />這次不在家
+          </label>
           <Field label="探訪日期"><input type="date" value={date} max={todayKey()} onChange={e => setDate(e.target.value)} className={inputCls} /></Field>
           <Field label="談了什麼"><textarea value={discussion} onChange={e => setDiscussion(e.target.value)} maxLength={2000} rows={2} placeholder="例如：談到家庭幸福的祕訣" className={areaCls} /></Field>
           <Field label="分享的經文"><input value={scripture} onChange={e => setScripture(e.target.value)} maxLength={200} placeholder="例如：詩篇 37:29" className={inputCls} /></Field>

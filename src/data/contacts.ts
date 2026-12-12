@@ -27,6 +27,8 @@ export interface Contact {
   geo_source: 'gps' | 'address' | null
   created_at: string
   last_visit_date?: string | null
+  /** 最近一次探訪是不是不在家 */
+  last_not_home?: boolean
 }
 export interface Visit {
   id: string
@@ -36,26 +38,28 @@ export interface Visit {
   scripture: string | null
   reaction: string | null
   follow_up_plan: string | null
+  /** 這次不在家 */
+  not_home: boolean
   created_at: string
 }
 
 const CCOLS = 'id, name, address, area, phone, notes, status, interest, first_contact_date, next_visit_date, lat, lng, geo_source, created_at'
-const VCOLS = 'id, contact_id, visit_date, discussion, scripture, reaction, follow_up_plan, created_at'
+const VCOLS = 'id, contact_id, visit_date, discussion, scripture, reaction, follow_up_plan, not_home, created_at'
 
 export type ContactInput = Pick<Contact, 'name' | 'address' | 'area' | 'phone' | 'notes' | 'status' | 'first_contact_date' | 'next_visit_date'> & { interest?: number }
-export type VisitInput = Pick<Visit, 'visit_date' | 'discussion' | 'scripture' | 'reaction' | 'follow_up_plan'>
+export type VisitInput = Pick<Visit, 'visit_date' | 'discussion' | 'scripture' | 'reaction' | 'follow_up_plan'> & { not_home?: boolean }
 
 /** 名單＋每個人的最後探訪日期 */
 export async function listContacts(): Promise<Contact[]> {
   const [c, v] = await Promise.all([
     supabase.from('contacts').select(CCOLS).order('name'),
-    supabase.from('contact_visits').select('contact_id, visit_date').order('visit_date', { ascending: false }),
+    supabase.from('contact_visits').select('contact_id, visit_date, not_home').order('visit_date', { ascending: false }).order('created_at', { ascending: false }),
   ])
   if (c.error) throw c.error
   if (v.error) throw v.error
-  const last = new Map<string, string>()
-  for (const r of (v.data ?? []) as { contact_id: string; visit_date: string }[]) if (!last.has(r.contact_id)) last.set(r.contact_id, r.visit_date)
-  return ((c.data ?? []) as Contact[]).map(x => ({ ...x, last_visit_date: last.get(x.id) ?? null }))
+  const last = new Map<string, { visit_date: string; not_home: boolean }>()
+  for (const r of (v.data ?? []) as { contact_id: string; visit_date: string; not_home: boolean }[]) if (!last.has(r.contact_id)) last.set(r.contact_id, r)
+  return ((c.data ?? []) as Contact[]).map(x => ({ ...x, last_visit_date: last.get(x.id)?.visit_date ?? null, last_not_home: last.get(x.id)?.not_home ?? false }))
 }
 
 export async function listDueContacts(date: string): Promise<Contact[]> {

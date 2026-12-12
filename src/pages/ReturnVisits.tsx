@@ -10,6 +10,8 @@ import { fromKey, labelDay, todayKey } from '../lib/dates'
 import { friendlyError } from '../lib/errors'
 import { useToast } from '../components/Toast'
 import { Stars } from '../components/Stars'
+import { NotHomeSheet } from '../components/NotHomeSheet'
+import { DoorClosed } from '../components/icons'
 import { StudentSheet } from '../components/StudentSheet'
 import { getStudentByContact, listStudents, type Student } from '../data/students'
 import { BookOpen } from '../components/icons'
@@ -176,7 +178,7 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
                 {(c.area || c.address) && <p className="mt-0.5 truncate text-sm text-muted">{c.area && <span className="text-caramel-light">{c.area}・</span>}{c.address}</p>}
                 <div className="tnum mt-1 flex justify-between gap-2 text-sm">
                   <span className={n.tone}>下次 {n.text}</span>
-                  {c.last_visit_date && <span className="shrink-0 text-muted">上次 {labelDay(c.last_visit_date)}</span>}
+                  {c.last_visit_date && <span className="shrink-0 text-muted">上次 {labelDay(c.last_visit_date)}{c.last_not_home && <span className="text-stone">・不在家</span>}</span>}
                 </div>
               </button>
             </li>
@@ -213,6 +215,7 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
 
   const [student, setStudent] = useState<Student | null | undefined>(undefined)
   const [convert, setConvert] = useState(false)
+  const [notHome, setNotHome] = useState(false)
   useEffect(() => { listVisits(c.id).then(setVisits).catch(e => toast(friendlyError(e), 'error')) }, [c.id, ver, toast])
   useEffect(() => { getStudentByContact(c.id).then(setStudent).catch(() => setStudent(null)) }, [c.id, ver])
 
@@ -318,18 +321,24 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
       {/* 探訪紀錄 */}
       <section className="mt-5">
         <div className="flex items-center justify-between">
-          <h2 className="font-bold">探訪紀錄 <span className="tnum text-sm font-normal text-muted">{visits.length} 次</span></h2>
+          <h2 className="font-bold">探訪紀錄 <span className="tnum text-sm font-normal text-muted">{visits.filter(v => !v.not_home).length} 次{visits.some(v => v.not_home) && `・不在家 ${visits.filter(v => v.not_home).length} 次`}</span></h2>
         </div>
-        <button onClick={() => setVsheet({ open: true, editing: null })} className="mt-3 flex h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-sage-deep font-bold text-white"><Plus size={18} />新增探訪紀錄</button>
+        <div className="mt-3 grid grid-cols-[2fr_1fr] gap-2">
+          <button onClick={() => setVsheet({ open: true, editing: null })} className="flex h-12 items-center justify-center gap-1.5 rounded-xl bg-sage-deep font-bold text-white"><Plus size={18} />新增探訪紀錄</button>
+          <button onClick={() => setNotHome(true)} className="flex h-12 items-center justify-center gap-1.5 rounded-xl border border-stone/60 font-medium text-stone"><DoorClosed size={17} />不在家</button>
+        </div>
         <ol className="mt-4 space-y-3">
           {visits.map(v => (
             <li key={v.id}>
-              <button onClick={() => setVsheet({ open: true, editing: v })} className="w-full rounded-2xl border border-line p-4 text-left">
-                <div className="flex items-center justify-between"><b className="tnum text-caramel">{labelDay(v.visit_date)}</b><Pencil size={14} className="text-caramel-light" /></div>
+              <button onClick={() => setVsheet({ open: true, editing: v })} className={`w-full rounded-2xl border p-4 text-left ${v.not_home ? 'border-dashed border-stone/50 bg-stone-soft/40' : 'border-line'}`}>
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-2"><b className={`tnum ${v.not_home ? 'text-stone' : 'text-caramel'}`}>{labelDay(v.visit_date)}</b>{v.not_home && <span className="flex items-center gap-1 rounded bg-stone-soft px-1.5 text-xs text-stone"><DoorClosed size={12} />不在家</span>}</span>
+                  <Pencil size={14} className="text-caramel-light" />
+                </div>
                 {v.discussion && <p className="mt-1.5 whitespace-pre-line">{v.discussion}</p>}
                 {v.scripture && <p className="mt-1.5 text-sm"><span className="text-muted">經文　</span>{v.scripture}</p>}
                 {v.reaction && <p className="mt-1 text-sm"><span className="text-muted">反應　</span>{v.reaction}</p>}
-                {v.follow_up_plan && <p className="mt-1 text-sm"><span className="text-muted">下次　</span>{v.follow_up_plan}</p>}
+                {v.follow_up_plan && <p className="mt-1 text-sm"><span className="text-muted">{v.not_home ? '備註　' : '下次　'}</span>{v.follow_up_plan}</p>}
               </button>
             </li>
           ))}
@@ -341,6 +350,7 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
 
       <VisitSheet open={vsheet.open} contactId={c.id} currentNext={c.next_visit_date} editing={vsheet.editing} onClose={() => setVsheet({ open: false, editing: null })} onSaved={refresh} />
       <ContactSheet open={sheet.open} editing={sheet.editing} onClose={() => setSheet({ open: false, editing: null })} onSaved={() => bump()} />
+      <NotHomeSheet contact={notHome ? { id: c.id, name: c.name } : null} onClose={() => setNotHome(false)} onSaved={refresh} />
       <StudentSheet open={convert} fromContact={{ id: c.id, name: c.name }} editing={null} onClose={() => setConvert(false)} onSaved={id => { setVer(v => v + 1); bump(); onOpenStudent(id) }} />
       <Confirm open={confirm === 'delete'} text={`確定要刪除「${c.name}」嗎？${visits.length ? `${visits.length} 筆探訪紀錄也會一起刪除，` : ''}刪除後無法復原。\n\n如果只是不再拜訪，可以改成「已結束」保留紀錄。${student ? '\n\n這位是聖經學生，要先刪除學生資料才能刪除。' : ''}`} okLabel="刪除" onOk={remove} onCancel={() => setConfirm('')} />
       <Confirm open={confirm === 'clear'} text="要清除這位續訪記下的位置嗎？地址不會被刪掉，之後可以重新記錄。" okLabel="清除" onOk={clearPos} onCancel={() => setConfirm('')} />

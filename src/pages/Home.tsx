@@ -10,6 +10,7 @@ import { fmtLong, fmtParts } from '../lib/time'
 import { CATEGORIES, catLabel, catShort, catStyle, isCredit, isLeave, type Category } from '../lib/categories'
 import { createEntry, listEntries, listPendingPlans, listRecent, updateEntry, type Entry } from '../data/entries'
 import { PendingPlans } from '../components/PendingPlans'
+import { NotHomeSheet } from '../components/NotHomeSheet'
 import { getReport } from '../data/reports'
 import { getBackupStatus } from '../data/backup'
 import { listContacts, type Contact } from '../data/contacts'
@@ -37,6 +38,7 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
   const [selected, setSelected] = useState(today)
   const [sheet, setSheet] = useState<{ open: boolean; editing: Entry | null; confirming?: boolean }>({ open: false, editing: null })
   const [pending, setPending] = useState<Entry[]>([])
+  const [notHome, setNotHome] = useState<{ id: string; name: string } | null>(null)
   const [quick, setQuick] = useState(0)
   const [quickCat, setQuickCat] = useState<Category>('ministry')
   const [quickBusy, setQuickBusy] = useState(false)
@@ -269,12 +271,16 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
           <div className={`${dayEntries.length || isToday || dueStudents.length ? 'mt-3 border-t border-line pt-3' : 'mt-3'}`}>
             <p className="mb-1 flex items-center gap-1.5 text-sm text-muted"><i className="inline-block h-[7px] w-[7px] rounded-full bg-mustard" />預計續訪</p>
             {due.map(c => (
-              <button key={c.id} onClick={() => onOpenContact(c.id)} className="flex w-full items-center gap-2 py-2 text-left">
-                <MapPin size={16} className="shrink-0 text-mustard" />
-                <b className="shrink-0">{c.name}</b>
-                <span className="min-w-0 truncate text-sm text-muted">{c.area ?? c.address}</span>
-                <ChevronRight size={16} className="ml-auto shrink-0 text-caramel-light" />
-              </button>
+              <div key={c.id} className="flex items-center gap-2">
+                <button onClick={() => onOpenContact(c.id)} className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left">
+                  <MapPin size={16} className="shrink-0 text-mustard" />
+                  <b className="shrink-0">{c.name}</b>
+                  <span className="min-w-0 truncate text-sm text-muted">{c.area ?? c.address}</span>
+                </button>
+                {selected <= today && (
+                  <button onClick={() => setNotHome({ id: c.id, name: c.name })} className="h-9 shrink-0 rounded-lg border border-line px-3 text-sm text-stone">不在家</button>
+                )}
+              </div>
             ))}
           </div>
         )}
@@ -329,6 +335,7 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
         )}
       </section>
 
+      <NotHomeSheet contact={notHome} date={selected} onClose={() => setNotHome(null)} onSaved={bump} />
       <ReportSheet open={reportOpen} initial={lastMonth} userId={userId} onClose={() => setReportOpen(false)} onChanged={bump} />
       <EntrySheet open={sheet.open} date={selected} editing={sheet.editing} confirming={sheet.confirming}
         onClose={() => setSheet({ open: false, editing: null })} onSaved={onSaved} />

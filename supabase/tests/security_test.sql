@@ -63,11 +63,13 @@ select pg_temp.expect_fail('興趣程度超過 5 顆星被擋', $q$update contac
 select pg_temp.expect_fail('位置超出範圍被擋', $q$update contacts set lat = 120 where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
 select pg_temp.expect_ok('新增探訪紀錄', $q$insert into contact_visits (id, contact_id, visit_date, discussion) values ('dddddddd-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000001', current_date, '談家庭')$q$);
 select pg_temp.expect_ok('同一位可以有多次探訪', $q$insert into contact_visits (contact_id, visit_date) values ('cccccccc-0000-0000-0000-000000000001', current_date - 7)$q$);
+select pg_temp.expect_ok('記錄不在家', $q$insert into contact_visits (contact_id, visit_date, not_home, follow_up_plan) values ('cccccccc-0000-0000-0000-000000000001', current_date, true, '有留單張')$q$);
+select pg_temp.expect_rows('不在家也記在探訪紀錄裡', $q$select 1 from contact_visits where not_home$q$, 1);
 select pg_temp.expect_fail('探訪日期不能是未來', $q$insert into contact_visits (contact_id, visit_date) values ('cccccccc-0000-0000-0000-000000000001', current_date + 10)$q$);
 select pg_temp.expect_fail('探訪紀錄不能改掛到別的對象', $q$update contact_visits set contact_id = gen_random_uuid() where id = 'dddddddd-0000-0000-0000-000000000001'$q$);
 
 select pg_temp.expect_ok('續訪轉成聖經學生', $q$insert into bible_students (id, contact_id, start_date, study_material) values ('eeeeeeee-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000001', current_date, '教材')$q$);
-select pg_temp.expect_rows('轉換後續訪資料與探訪紀錄都還在', $q$select 1 from contacts c join contact_visits v on v.contact_id = c.id where c.id = 'cccccccc-0000-0000-0000-000000000001'$q$, 2);
+select pg_temp.expect_rows('轉換後續訪資料與探訪紀錄都還在', $q$select 1 from contacts c join contact_visits v on v.contact_id = c.id where c.id = 'cccccccc-0000-0000-0000-000000000001'$q$, 3);
 select pg_temp.expect_fail('同一位不能重複轉成學生', $q$insert into bible_students (contact_id, start_date) values ('cccccccc-0000-0000-0000-000000000001', current_date)$q$);
 select pg_temp.expect_ok('新增課程紀錄', $q$insert into study_sessions (student_id, session_date, progress) values ('eeeeeeee-0000-0000-0000-000000000001', current_date, '第 1 課')$q$);
 select pg_temp.expect_ok('學生可以有多筆課程', $q$insert into study_sessions (student_id, session_date, progress) values ('eeeeeeee-0000-0000-0000-000000000001', current_date - 7, '第 0 課')$q$);
@@ -116,7 +118,7 @@ select pg_temp.expect_rows('別人刪不到我的目標', $q$select 1 from servi
 select pg_temp.expect_rows('別人刪不到我的月報告', $q$select 1 from monthly_reports$q$, 2);
 select pg_temp.expect_rows('別人改不到我的備份時間', $q$select 1 from profiles where last_backup_at is not null$q$, 1);
 select pg_temp.expect_rows('別人改不到也刪不到我的續訪', $q$select 1 from contacts where name = '王太太'$q$, 1);
-select pg_temp.expect_rows('別人刪不到我的探訪紀錄', $q$select 1 from contact_visits$q$, 2);
+select pg_temp.expect_rows('別人刪不到我的探訪紀錄', $q$select 1 from contact_visits$q$, 3);
 select pg_temp.expect_rows('別人改不到刪不到我的學生', $q$select 1 from bible_students where notes is null and cardinality(skip_dates) = 1$q$, 1);
 select pg_temp.expect_rows('別人刪不到我的課程紀錄', $q$select 1 from study_sessions$q$, 2);
 select pg_temp.expect_rows('別人改不到我的名字', $q$select 1 from profiles where display_name = '心萱'$q$, 1);
@@ -128,7 +130,7 @@ set role authenticated; set request.jwt.claim.sub = '11111111-1111-1111-1111-111
 select pg_temp.expect_ok('新增第二位續訪', $q$insert into contacts (id, name) values ('cccccccc-0000-0000-0000-000000000002', '陳先生')$q$);
 select pg_temp.expect_ok('第二位的探訪', $q$insert into contact_visits (contact_id, visit_date) values ('cccccccc-0000-0000-0000-000000000002', current_date)$q$);
 select pg_temp.expect_ok('刪除第二位續訪', $q$delete from contacts where id = 'cccccccc-0000-0000-0000-000000000002'$q$);
-select pg_temp.expect_rows('刪除後探訪紀錄一起刪掉、其他人的不受影響', $q$select 1 from contact_visits$q$, 2);
+select pg_temp.expect_rows('刪除後探訪紀錄一起刪掉、其他人的不受影響', $q$select 1 from contact_visits$q$, 3);
 reset role;
 
 -- 刪除學生資料：課程一起刪，續訪保留
