@@ -9,11 +9,12 @@ import { allowGeocode, wait } from '../lib/geocode'
 import { fromKey, labelDay, todayKey } from '../lib/dates'
 import { friendlyError } from '../lib/errors'
 import { useToast } from '../components/Toast'
+import { Stars } from '../components/Stars'
 import { StudentSheet } from '../components/StudentSheet'
 import { getStudentByContact, listStudents, type Student } from '../data/students'
 import { BookOpen } from '../components/icons'
 
-type Sort = 'next' | 'near' | 'name'
+type Sort = 'next' | 'interest' | 'near' | 'name'
 
 function nextLabel(k: string | null, today: string): { text: string; tone: string } {
   if (!k) return { text: '還沒排下次', tone: 'text-muted' }
@@ -61,6 +62,7 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
     const dist = (c: Contact) => here && c.lat != null && c.lng != null ? distance(here, { lat: c.lat, lng: c.lng }) : Infinity
     if (sort === 'near') out.sort((a, b) => dist(a) - dist(b))
     else if (sort === 'name') out.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'))
+    else if (sort === 'interest') out.sort((a, b) => (b.interest ?? 0) - (a.interest ?? 0) || (a.next_visit_date ?? '9999').localeCompare(b.next_visit_date ?? '9999'))
     else out.sort((a, b) => (a.next_visit_date ?? '9999').localeCompare(b.next_visit_date ?? '9999'))
     return out.map(c => ({ c, d: dist(c) }))
   }, [contacts, q, area, status, sort, here, studentIds])
@@ -128,11 +130,11 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
       )}
 
       {/* 排序 */}
-      <div className="mt-3 flex items-center gap-1 text-sm">
-        <span className="mr-1 text-muted">排序</span>
-        {([['next', '下次探訪'], ['near', '離我最近'], ['name', '姓名']] as [Sort, string][]).map(([k, l]) => (
+      <div className="-mx-4 mt-3 flex items-center gap-1 overflow-x-auto px-4 text-sm">
+        <span className="mr-1 shrink-0 text-muted">排序</span>
+        {([['next', '下次探訪'], ['interest', '感興趣'], ['near', '離我最近'], ['name', '姓名']] as [Sort, string][]).map(([k, l]) => (
           <button key={k} onClick={() => k === 'near' ? chooseNear() : setSort(k)}
-            className={`flex h-9 items-center gap-1 rounded-full px-3 ${sort === k ? 'bg-sage-soft font-bold text-sage-deep' : 'text-muted'}`}>
+            className={`flex h-9 shrink-0 items-center gap-1 rounded-full px-3 ${sort === k ? 'bg-sage-soft font-bold text-sage-deep' : 'text-muted'}`}>
             {k === 'near' && <LocateFixed size={14} />}{k === 'near' && locating ? '定位中…' : l}
           </button>
         ))}
@@ -166,7 +168,7 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
             <li key={c.id}>
               <button onClick={() => setOpenId(c.id)} className="w-full py-3.5 text-left">
                 <div className="flex items-baseline justify-between gap-3">
-                  <b className="min-w-0 truncate text-[1.05rem]">{c.name}</b>
+                  <span className="flex min-w-0 items-center gap-2"><b className="min-w-0 truncate text-[1.05rem]">{c.name}</b>{c.interest > 0 && <Stars value={c.interest} size={13} />}</span>
                   {sort === 'near' && Number.isFinite(d) ? <span className="tnum shrink-0 text-sm font-medium text-sage-deep">{c.geo_source === 'address' ? '約 ' : ''}{fmtDistance(d)}</span>
                     : studentIds.has(c.id) ? <span className="shrink-0 rounded bg-sage-soft px-1.5 text-xs text-sage-deep">聖經學生</span>
                     : c.status !== 'active' ? <span className="shrink-0 rounded bg-card px-1.5 text-xs text-muted">{statusLabel(c.status)}</span> : null}
@@ -225,6 +227,11 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
     catch (e) { toast(e instanceof Error && /定位|位置/.test(e.message) ? e.message : friendlyError(e), 'error') }
     finally { setLocating(false) }
   }
+  async function setInterest(v: number) {
+    try { await updateContact(c.id, { interest: v }); bump() }
+    catch (e) { toast(friendlyError(e), 'error') }
+  }
+
   async function clearPos() {
     setConfirm('')
     try { await updateContact(c.id, { lat: null, lng: null, geo_source: null }); toast('已清除位置'); bump() }
@@ -258,6 +265,10 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
         <span className={`rounded px-2 py-0.5 text-xs ${c.status === 'active' ? 'bg-sage-soft text-sage-deep' : 'bg-card text-muted'}`}>{statusLabel(c.status)}</span>
       </div>
       {c.area && <p className="mt-0.5 text-sm text-caramel-light">{c.area}</p>}
+      <div className="-ml-2 mt-1 flex items-center gap-1">
+        <Stars value={c.interest ?? 0} onChange={setInterest} size={26} />
+        <span className="text-xs text-muted">{c.interest ? '興趣程度' : '點星星標記興趣程度'}</span>
+      </div>
 
       {student === null && (
         <button onClick={() => setConvert(true)} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-sage-deep text-sm font-medium text-sage-deep">

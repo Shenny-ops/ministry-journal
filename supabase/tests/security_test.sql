@@ -58,6 +58,8 @@ select pg_temp.expect_fail('不存在的狀態被擋', $q$insert into contacts (
 select pg_temp.expect_ok('記下位置', $q$update contacts set lat = 24.99, lng = 121.31, geo_source = 'gps' where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
 select pg_temp.expect_ok('用地址估算位置', $q$update contacts set geo_source = 'address' where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
 select pg_temp.expect_fail('不存在的位置來源被擋', $q$update contacts set geo_source = 'xxx' where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
+select pg_temp.expect_ok('標記興趣程度 4 顆星', $q$update contacts set interest = 4 where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
+select pg_temp.expect_fail('興趣程度超過 5 顆星被擋', $q$update contacts set interest = 6 where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
 select pg_temp.expect_fail('位置超出範圍被擋', $q$update contacts set lat = 120 where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
 select pg_temp.expect_ok('新增探訪紀錄', $q$insert into contact_visits (id, contact_id, visit_date, discussion) values ('dddddddd-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000001', current_date, '談家庭')$q$);
 select pg_temp.expect_ok('同一位可以有多次探訪', $q$insert into contact_visits (contact_id, visit_date) values ('cccccccc-0000-0000-0000-000000000001', current_date - 7)$q$);

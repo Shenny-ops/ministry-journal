@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Sheet } from './Sheet'
 import { Field, inputCls, areaCls } from './Field'
+import { Stars } from './Stars'
 import { createContact, updateContact, geocodeContact, STATUS, type Contact, type ContactStatus } from '../data/contacts'
 import { parseArea, getPosition, type LatLng } from '../lib/geo'
 import { LocateFixed, Check } from './icons'
@@ -21,6 +22,7 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
   const [status, setStatus] = useState<ContactStatus>('active')
   const [first, setFirst] = useState('')
   const [next, setNext] = useState('')
+  const [interest, setInterest] = useState(0)
   const [busy, setBusy] = useState(false)
   const [here, setHere] = useState<LatLng | null>(null)
   const [locating, setLocating] = useState(false)
@@ -31,7 +33,7 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
     setName(editing?.name ?? ''); setAddress(editing?.address ?? ''); setArea(editing?.area ?? '')
     setAreaTouched(!!editing?.area); setPhone(editing?.phone ?? ''); setNotes(editing?.notes ?? '')
     setStatus(editing?.status ?? 'active'); setFirst(editing?.first_contact_date ?? (editing ? '' : todayKey()))
-    setNext(editing?.next_visit_date ?? ''); setHere(null)
+    setNext(editing?.next_visit_date ?? ''); setHere(null); setInterest(editing?.interest ?? 0)
   }, [open, editing])
 
   function onAddress(v: string) {
@@ -58,7 +60,7 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
     setBusy(true)
     const input = {
       name: name.trim(), address: address.trim() || null, area: area.trim() || null, phone: phone.trim() || null,
-      notes: notes.trim() || null, status, first_contact_date: first || null, next_visit_date: next || null,
+      notes: notes.trim() || null, status, interest, first_contact_date: first || null, next_visit_date: next || null,
     }
     try {
       const addrChanged = !editing || (editing.address ?? '') !== (input.address ?? '')
@@ -91,6 +93,10 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
         <div className="grid grid-cols-2 gap-2">
           <Field label="第一次接觸"><input type="date" value={first} max={todayKey()} onChange={e => setFirst(e.target.value)} className={inputCls} /></Field>
           <Field label="下次預計探訪"><input type="date" value={next} onChange={e => setNext(e.target.value)} className={inputCls} /></Field>
+        </div>
+        <div>
+          <span className="mb-1 flex items-baseline justify-between text-sm text-muted">興趣程度<span className="text-xs">再點同一顆星可以清除</span></span>
+          <div className="-ml-2"><Stars value={interest} onChange={setInterest} /></div>
         </div>
         <Field label="狀態">
           <div className="grid grid-cols-3 gap-1 rounded-xl bg-card p-1">

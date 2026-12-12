@@ -27,7 +27,7 @@ export function ReportSheet({ open, initial, userId, onClose, onChanged }: Props
   const [name, setName] = useState('')
   const [savedName, setSavedName] = useState('')
   const [ministry, setMinistry] = useState(0)
-  const [credits, setCredits] = useState<{ label: string; min: number }[]>([])
+  const [credits, setCredits] = useState<{ label: string; min: number; detail: string }[]>([])
   const [report, setReport] = useState<MonthlyReport | null>(null)
   const [auto, setAuto] = useState(0)
   const [manual, setManual] = useState<number | null>(null)
@@ -48,16 +48,21 @@ export function ReportSheet({ open, initial, userId, onClose, onChanged }: Props
       if (!alive) return
       const done = list.filter(e => !e.planned)
       setMinistry(done.filter(e => e.category === 'ministry').reduce((s, e) => s + e.duration_minutes, 0))
-      const credit = done.filter(e => isCredit(e.category)).reduce((s, e) => s + e.duration_minutes, 0)
+      const creditList = done.filter(e => isCredit(e.category))
+      const credit = creditList.reduce((s, e) => s + e.duration_minutes, 0)
+      // 依備註分組，例如「伯特利 4 小時、建築工程 3 小時」；沒寫備註的歸在「其他」
+      const groups = new Map<string, number>()
+      for (const e of creditList) { const k = e.notes?.trim() || '其他'; groups.set(k, (groups.get(k) ?? 0) + e.duration_minutes) }
+      const detail = [...groups.entries()].sort((a, b) => b[1] - a[1]).filter(([k]) => !(groups.size === 1 && k === '其他')).map(([k, m]) => `${k} ${fmtLong(m)}`).join('、')
       const leave = done.filter(e => isLeave(e.category)).reduce((s, e) => s + e.duration_minutes, 0)
-      setCredits([{ label: '折抵', min: credit }, { label: '休假', min: leave }].filter(c => c.min > 0))
+      setCredits([{ label: '折抵', min: credit, detail }, { label: '休假', min: leave, detail: '' }].filter(c => c.min > 0))
       setReport(r); setAuto(n); setManual(r?.bible_studies ?? null)
     }).catch(e => toast(friendlyError(e), 'error')).finally(() => alive && setLoading(false))
     return () => { alive = false }
   }, [open, first, last, toast])
 
   const shift = (n: number) => setM(v => { const d = new Date(v.y, v.m0 + n, 1); return { y: d.getFullYear(), m0: d.getMonth() } })
-  const note = credits.length ? credits.map(c => `${c.label} ${fmtLong(c.min)}`).join('、') : '無'
+  const note = credits.length ? credits.map(c => `${c.label} ${fmtLong(c.min)}${c.detail ? `（${c.detail}）` : ''}`).join('、') : '無'
   const text = [
     '傳道報告',
     `名字：${name.trim()}`,
@@ -128,7 +133,7 @@ export function ReportSheet({ open, initial, userId, onClose, onChanged }: Props
         </p>
         <Row label="備註"><span className="text-sm text-terracotta">{note}</span></Row>
       </div>
-      <p className="mt-2 text-xs leading-relaxed text-muted">時間只算這個月已完成的傳道，規劃的不算；折抵和休假寫在備註。</p>
+      <p className="mt-2 text-xs leading-relaxed text-muted">時間只算這個月已完成的傳道，規劃的不算。折抵和休假寫在備註，折抵會依紀錄的備註（例如：伯特利）分開列出。</p>
 
       <div className="mt-4 grid grid-cols-2 gap-2">
         <button onClick={toggleSent} className={`flex h-12 items-center justify-center gap-1.5 rounded-xl font-medium ${report?.sent_at ? 'bg-sage-soft text-sage-deep' : 'border border-line'}`}>

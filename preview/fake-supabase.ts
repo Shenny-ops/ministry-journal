@@ -19,8 +19,9 @@ if (mode !== 'empty') {
   plan(ago(1), 90, '上午挨家挨戶'); plan(ago(0), 60, '公共見證'); plan(ahead(1), 120, '上午挨家挨戶'); plan(ahead(4), 90, '公共見證'); plan(ahead(7), 120, '上午挨家挨戶'); plan(ahead(8), 60, '續訪'); plan(ahead(11), 120, '上午挨家挨戶')
   db.ministry_entries.push({ id: crypto.randomUUID(), entry_date: ahead(5), duration_minutes: 240, notes: '伯特利', planned: true, category: 'other', created_at: new Date().toISOString() })
   db.ministry_entries.push({ id: crypto.randomUUID(), entry_date: ahead(7), duration_minutes: 180, notes: '大會志工', planned: true, category: 'leave', created_at: new Date().toISOString() })
-  add(1, 60, '公共見證'); add(1, 45, '下午續訪'); add(3, 180, '翻譯部門', 'other'); add(9, 240, '王國聚會所建築工程', 'other'); add(5, 480, '回老家', 'leave')
+  add(1, 60, '公共見證'); add(1, 45, '下午續訪'); add(3, 180, '伯特利', 'other'); add(9, 240, '王國聚會所建築工程', 'other'); add(5, 480, '回老家', 'leave')
   for (let i = 14; i < 100; i += 14) add(i, 240, '伯特利', 'other')
+  add(2, 120, '伯特利', 'other')
   for (let i = 3; i < 400; i++) {
     const r = (i * 7919) % 13
     if (r < 4) add(i, [60, 90, 120, 45, 150][r % 5], notes[i % notes.length])
@@ -51,7 +52,7 @@ try {
 
 if (mode !== 'empty') {
   const C = (id: string, name: string, address: string, area: string, next: string | null, status: string, lat: number | null, lng: number | null, notes: string | null, phone: string | null = null) =>
-    db.contacts.push({ id, name, address, area, phone, notes, status, first_contact_date: ago(120), next_visit_date: next, lat, lng, geo_source: lat != null ? 'gps' : null, created_at: new Date().toISOString() })
+    db.contacts.push({ id, name, address, area, phone, notes, status, interest: ({ c1: 4, c2: 5, c3: 2, c4: 1 } as Record<string, number>)[id] ?? 0, first_contact_date: ago(120), next_visit_date: next, lat, lng, geo_source: lat != null ? 'gps' : null, created_at: new Date().toISOString() })
   C('c1', '王太太', '桃園市桃園區中正路 100 號 3 樓', '桃園區', ahead(0), 'active', 24.9921, 121.3110, '喜歡談家庭，週六下午在家')
   C('c2', '陳先生', '桃園市中壢區環北路 50 號', '中壢區', ahead(3), 'active', null, null, '對預言有興趣', '0912-345-678')
   C('c3', '林小姐（早餐店）', '桃園市八德區介壽路 200 號', '八德區', ago(2), 'active', null, null, '早上 9 點後比較有空')

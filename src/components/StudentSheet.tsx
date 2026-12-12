@@ -54,7 +54,7 @@ export function StudentSheet({ open, fromContact, editing, onClose, onSaved }: P
       else if (fromContact) await createStudentFromContact(ids.s, fromContact.id, input)
       else await createStudentWithContact(ids.s, ids.c, {
         name: name.trim(), address: address.trim() || null, area: parseArea(address) || null, phone: phone.trim() || null,
-        notes: null, status: 'active', first_contact_date: start, next_visit_date: null,
+        notes: null, status: 'active', interest: 0, first_contact_date: start, next_visit_date: null,
       }, input)
       toast(editing ? '已更新' : fromContact ? `${fromContact.name} 已轉成聖經學生` : '已新增聖經學生')
       onSaved(editing?.id ?? ids.s); onClose()

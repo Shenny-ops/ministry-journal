@@ -17,6 +17,8 @@ export interface Contact {
   phone: string | null
   notes: string | null
   status: ContactStatus
+  /** 興趣程度 0～5 顆星 */
+  interest: number
   first_contact_date: string | null
   next_visit_date: string | null
   lat: number | null
@@ -37,10 +39,10 @@ export interface Visit {
   created_at: string
 }
 
-const CCOLS = 'id, name, address, area, phone, notes, status, first_contact_date, next_visit_date, lat, lng, geo_source, created_at'
+const CCOLS = 'id, name, address, area, phone, notes, status, interest, first_contact_date, next_visit_date, lat, lng, geo_source, created_at'
 const VCOLS = 'id, contact_id, visit_date, discussion, scripture, reaction, follow_up_plan, created_at'
 
-export type ContactInput = Pick<Contact, 'name' | 'address' | 'area' | 'phone' | 'notes' | 'status' | 'first_contact_date' | 'next_visit_date'>
+export type ContactInput = Pick<Contact, 'name' | 'address' | 'area' | 'phone' | 'notes' | 'status' | 'first_contact_date' | 'next_visit_date'> & { interest?: number }
 export type VisitInput = Pick<Visit, 'visit_date' | 'discussion' | 'scripture' | 'reaction' | 'follow_up_plan'>
 
 /** 名單＋每個人的最後探訪日期 */
@@ -66,7 +68,7 @@ export async function createContact(id: string, input: ContactInput & { lat?: nu
   const { error } = await supabase.from('contacts').insert({ id, ...input })
   if (error && error.code !== '23505') throw error
 }
-export async function updateContact(id: string, patch: Partial<ContactInput & { lat: number | null; lng: number | null; geo_source: 'gps' | 'address' | null }>): Promise<void> {
+export async function updateContact(id: string, patch: Partial<ContactInput & { interest: number; lat: number | null; lng: number | null; geo_source: 'gps' | 'address' | null }>): Promise<void> {
   const { error } = await supabase.from('contacts').update(patch).eq('id', id)
   if (error) throw error
 }
