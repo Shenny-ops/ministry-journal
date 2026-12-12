@@ -3,8 +3,9 @@ import { ChevronLeft, Plus, Pencil, Trash2, MapPin, Navigation, Phone, Search, L
 import { ContactSheet } from '../components/ContactSheet'
 import { VisitSheet } from '../components/VisitSheet'
 import { Confirm } from '../components/Sheet'
-import { deleteContact, listContacts, listVisits, statusLabel, updateContact, STATUS, type Contact, type ContactStatus, type Visit } from '../data/contacts'
+import { deleteContact, geocodeContact, listContacts, listVisits, statusLabel, updateContact, STATUS, type Contact, type ContactStatus, type Visit } from '../data/contacts'
 import { distance, fmtDistance, getPosition, mapLinks, type LatLng } from '../lib/geo'
+import { allowGeocode, wait } from '../lib/geocode'
 import { fromKey, labelDay, todayKey } from '../lib/dates'
 import { friendlyError } from '../lib/errors'
 import { useToast } from '../components/Toast'
@@ -64,6 +65,23 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
     return out.map(c => ({ c, d: dist(c) }))
   }, [contacts, q, area, status, sort, here, studentIds])
 
+  const [geo, setGeo] = useState<{ done: number; total: number; fail: number } | null>(null)
+  const needGeo = contacts.filter(c => c.address && c.lat == null && (c.status === 'active' || c.status === 'paused'))
+  async function estimateAll() {
+    allowGeocode()
+    const todo = needGeo
+    let fail = 0
+    setGeo({ done: 0, total: todo.length, fail: 0 })
+    for (let i = 0; i < todo.length; i++) {
+      try { if (!(await geocodeContact(todo[i].id, todo[i].address!))) fail++ }
+      catch (e) { toast(e instanceof Error ? e.message : '查詢失敗', 'error'); fail += todo.length - i; break }
+      setGeo({ done: i + 1, total: todo.length, fail })
+      if (i < todo.length - 1) await wait(1100) // OpenStreetMap 規定每秒最多一次
+    }
+    setGeo(null); bump()
+    toast(fail ? `完成，有 ${fail} 個地址查不到，可以在門口按「記下這裡的位置」` : '已用地址估算所有位置')
+  }
+
   async function chooseNear() {
     setSort('near')
     if (here) return
@@ -119,8 +137,24 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
           </button>
         ))}
       </div>
-      {sort === 'near' && here && withPos < contacts.length && (
-        <p className="mt-1 text-xs text-muted">只有記下位置的續訪會依距離排序（{withPos} 位）。在對方家門口打開詳細頁，按「記下這裡的位置」就可以。</p>
+      {sort === 'near' && here && needGeo.length > 0 && (
+        <div className="mt-2 rounded-xl bg-card p-3 text-sm">
+          {geo ? (
+            <>
+              <p className="tnum">用地址估算位置中… {geo.done}/{geo.total}</p>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper"><div className="h-full bg-sage-deep" style={{ width: `${(geo.done / geo.total) * 100}%` }} /></div>
+            </>
+          ) : (
+            <>
+              <p><b>{needGeo.length} 位</b>還沒有位置，所以排在最後。</p>
+              <button onClick={estimateAll} className="mt-2 h-10 w-full rounded-lg bg-sage-deep font-bold text-white">用地址估算位置</button>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted">會把地址（不含姓名）傳給 OpenStreetMap 換算座標，大約每秒一筆。之後新增的地址會自動換算。</p>
+            </>
+          )}
+        </div>
+      )}
+      {sort === 'near' && here && needGeo.length === 0 && withPos < contacts.length && (
+        <p className="mt-1 text-xs text-muted">沒有地址的續訪排在最後。</p>
       )}
 
       {error && <p className="mt-3 rounded-xl bg-card p-3 text-sm text-danger">{error}</p>}
@@ -133,7 +167,7 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
               <button onClick={() => setOpenId(c.id)} className="w-full py-3.5 text-left">
                 <div className="flex items-baseline justify-between gap-3">
                   <b className="min-w-0 truncate text-[1.05rem]">{c.name}</b>
-                  {sort === 'near' && Number.isFinite(d) ? <span className="tnum shrink-0 text-sm font-medium text-sage-deep">{fmtDistance(d)}</span>
+                  {sort === 'near' && Number.isFinite(d) ? <span className="tnum shrink-0 text-sm font-medium text-sage-deep">{c.geo_source === 'address' ? '約 ' : ''}{fmtDistance(d)}</span>
                     : studentIds.has(c.id) ? <span className="shrink-0 rounded bg-sage-soft px-1.5 text-xs text-sage-deep">聖經學生</span>
                     : c.status !== 'active' ? <span className="shrink-0 rounded bg-card px-1.5 text-xs text-muted">{statusLabel(c.status)}</span> : null}
                 </div>
@@ -187,7 +221,7 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
 
   async function savePos() {
     setConfirm(''); setLocating(true)
-    try { const p = await getPosition(); await updateContact(c.id, { lat: p.lat, lng: p.lng }); toast('已記下位置'); bump() }
+    try { const p = await getPosition(); await updateContact(c.id, { lat: p.lat, lng: p.lng, geo_source: 'gps' }); toast('已記下位置'); bump() }
     catch (e) { toast(e instanceof Error && /定位|位置/.test(e.message) ? e.message : friendlyError(e), 'error') }
     finally { setLocating(false) }
   }
@@ -230,8 +264,8 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
             <a href={links.google} target="_blank" rel="noopener" className="flex h-11 items-center justify-center gap-1.5 rounded-xl bg-sage-deep text-sm font-bold text-white"><Navigation size={16} />Google 地圖</a>
             <a href={links.apple} target="_blank" rel="noopener" className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-sage-deep text-sm font-bold text-sage-deep"><Navigation size={16} />Apple 地圖</a>
           </div>
-          <button onClick={() => pos ? setConfirm('pos') : savePos()} disabled={locating} className="mt-2 flex h-10 w-full items-center justify-center gap-1.5 text-sm text-muted">
-            <LocateFixed size={15} />{locating ? '定位中…' : pos ? '已記下位置・重新記錄' : '記下這裡的位置（在對方家門口按）'}
+          <button onClick={() => c.geo_source === 'gps' ? setConfirm('pos') : savePos()} disabled={locating} className="mt-2 flex h-10 w-full items-center justify-center gap-1.5 text-sm text-muted">
+            <LocateFixed size={15} />{locating ? '定位中…' : c.geo_source === 'gps' ? '已記下位置・重新記錄' : c.geo_source === 'address' ? '目前用地址估算・在門口按這裡會更準' : '記下這裡的位置（在對方家門口按）'}
           </button>
         </section>
       )}

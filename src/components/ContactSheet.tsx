@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Sheet } from './Sheet'
 import { Field, inputCls, areaCls } from './Field'
-import { createContact, updateContact, STATUS, type Contact, type ContactStatus } from '../data/contacts'
+import { createContact, updateContact, geocodeContact, STATUS, type Contact, type ContactStatus } from '../data/contacts'
 import { parseArea } from '../lib/geo'
+import { geocodeAllowed } from '../lib/geocode'
 import { todayKey } from '../lib/dates'
 import { friendlyError } from '../lib/errors'
 import { useToast } from './Toast'
@@ -43,8 +44,13 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
       notes: notes.trim() || null, status, first_contact_date: first || null, next_visit_date: next || null,
     }
     try {
-      if (editing) await updateContact(editing.id, input)
+      const addrChanged = !editing || (editing.address ?? '') !== (input.address ?? '')
+      // 地址改了：原本用地址估算的位置要重算；GPS 記下的位置保留
+      if (editing) await updateContact(editing.id, addrChanged && editing.geo_source === 'address' ? { ...input, lat: null, lng: null, geo_source: null } : input)
       else await createContact(id, input)
+      if (input.address && addrChanged && geocodeAllowed() && editing?.geo_source !== 'gps') {
+        geocodeContact(editing?.id ?? id, input.address).then(ok => { if (ok) onSaved(editing?.id ?? id) }).catch(() => {})
+      }
       toast(editing ? '已更新' : '已新增續訪')
       onSaved(editing?.id ?? id); onClose()
     } catch (e) { toast(friendlyError(e), 'error') }

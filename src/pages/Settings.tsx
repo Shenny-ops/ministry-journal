@@ -6,7 +6,7 @@ import { useToast } from '../components/Toast'
 import { friendlyError } from '../lib/errors'
 import { BackupSection } from '../components/BackupSection'
 
-export const APP_VERSION = '0.5.0'
+export const APP_VERSION = '0.6.0'
 
 export function SettingsPage({ email, userId, onBack, onChanged }: { email: string; userId: string; onBack: () => void; onChanged: () => void }) {
   const toast = useToast()

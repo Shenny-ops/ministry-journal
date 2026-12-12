@@ -26,6 +26,19 @@ if (mode !== 'empty') {
   }
 }
 
+// 預覽用：假的 OpenStreetMap 地址查詢（依地區給大概的座標）
+const realFetch = window.fetch.bind(window)
+window.fetch = (async (input: any, init?: any) => {
+  const url = String(input)
+  if (!url.includes('nominatim.openstreetmap.org')) return realFetch(input, init)
+  const q = decodeURIComponent(url.split('q=')[1] ?? '')
+  const base: Record<string, [number, number]> = { 中壢: [24.9575, 121.2250], 桃園: [24.9930, 121.3010], 八德: [24.9285, 121.2840], 板橋: [25.0110, 121.4630] }
+  const hit = Object.entries(base).find(([k]) => q.includes(k))
+  await new Promise(r => setTimeout(r, 150))
+  const body = hit ? [{ lat: String(hit[1][0] + (q.length % 7) * 0.002), lon: String(hit[1][1] + (q.length % 5) * 0.002) }] : []
+  return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+}) as typeof fetch
+
 // 預覽用：假的目前位置（桃園火車站附近）
 try {
   Object.defineProperty(navigator, 'geolocation', { configurable: true, value: {
@@ -35,10 +48,10 @@ try {
 
 if (mode !== 'empty') {
   const C = (id: string, name: string, address: string, area: string, next: string | null, status: string, lat: number | null, lng: number | null, notes: string | null, phone: string | null = null) =>
-    db.contacts.push({ id, name, address, area, phone, notes, status, first_contact_date: ago(120), next_visit_date: next, lat, lng, created_at: new Date().toISOString() })
+    db.contacts.push({ id, name, address, area, phone, notes, status, first_contact_date: ago(120), next_visit_date: next, lat, lng, geo_source: lat != null ? 'gps' : null, created_at: new Date().toISOString() })
   C('c1', '王太太', '桃園市桃園區中正路 100 號 3 樓', '桃園區', ahead(0), 'active', 24.9921, 121.3110, '喜歡談家庭，週六下午在家')
-  C('c2', '陳先生', '桃園市中壢區環北路 50 號', '中壢區', ahead(3), 'active', 24.9653, 121.2245, '對預言有興趣', '0912-345-678')
-  C('c3', '林小姐（早餐店）', '桃園市八德區介壽路 200 號', '八德區', ago(2), 'active', 24.9528, 121.2925, '早上 9 點後比較有空')
+  C('c2', '陳先生', '桃園市中壢區環北路 50 號', '中壢區', ahead(3), 'active', null, null, '對預言有興趣', '0912-345-678')
+  C('c3', '林小姐（早餐店）', '桃園市八德區介壽路 200 號', '八德區', ago(2), 'active', null, null, '早上 9 點後比較有空')
   C('c4', '張伯伯', '桃園市桃園區復興路 88 號', '桃園區', ahead(9), 'active', 24.9905, 121.3155, null)
   C('c5', '黃同學', '桃園市中壢區中大路 300 號', '中壢區', null, 'active', null, null, '大學生，用 LINE 聯絡')
   C('c6', '李媽媽', '桃園市桃園區民生路 15 號', '桃園區', null, 'paused', 24.9935, 121.3089, '最近比較忙，過年後再去')

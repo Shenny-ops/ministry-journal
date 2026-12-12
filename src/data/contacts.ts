@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase'
+import { geocode } from '../lib/geocode'
 
 export type ContactStatus = 'active' | 'paused' | 'completed'
 export const STATUS: { id: ContactStatus; label: string }[] = [
@@ -20,6 +21,8 @@ export interface Contact {
   next_visit_date: string | null
   lat: number | null
   lng: number | null
+  /** 位置來源：gps＝在門口記下（準）、address＝用地址估算（約略） */
+  geo_source: 'gps' | 'address' | null
   created_at: string
   last_visit_date?: string | null
 }
@@ -34,7 +37,7 @@ export interface Visit {
   created_at: string
 }
 
-const CCOLS = 'id, name, address, area, phone, notes, status, first_contact_date, next_visit_date, lat, lng, created_at'
+const CCOLS = 'id, name, address, area, phone, notes, status, first_contact_date, next_visit_date, lat, lng, geo_source, created_at'
 const VCOLS = 'id, contact_id, visit_date, discussion, scripture, reaction, follow_up_plan, created_at'
 
 export type ContactInput = Pick<Contact, 'name' | 'address' | 'area' | 'phone' | 'notes' | 'status' | 'first_contact_date' | 'next_visit_date'>
@@ -63,10 +66,18 @@ export async function createContact(id: string, input: ContactInput): Promise<vo
   const { error } = await supabase.from('contacts').insert({ id, ...input })
   if (error && error.code !== '23505') throw error
 }
-export async function updateContact(id: string, patch: Partial<ContactInput & { lat: number | null; lng: number | null }>): Promise<void> {
+export async function updateContact(id: string, patch: Partial<ContactInput & { lat: number | null; lng: number | null; geo_source: 'gps' | 'address' | null }>): Promise<void> {
   const { error } = await supabase.from('contacts').update(patch).eq('id', id)
   if (error) throw error
 }
+/** 用地址估算位置並存起來（只有使用者同意過才會呼叫） */
+export async function geocodeContact(id: string, address: string): Promise<boolean> {
+  const r = await geocode(address)
+  if (!r) return false
+  await updateContact(id, { lat: r.lat, lng: r.lng, geo_source: 'address' })
+  return true
+}
+
 export async function deleteContact(id: string): Promise<void> {
   const { error } = await supabase.from('contacts').delete().eq('id', id)
   if (error) throw error
