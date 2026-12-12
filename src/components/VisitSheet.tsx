@@ -63,7 +63,7 @@ export function VisitSheet({ open, contactId, currentNext, editing, onClose, onS
           <Field label="分享的經文"><input value={scripture} onChange={e => setScripture(e.target.value)} maxLength={200} placeholder="例如：詩篇 37:29" className={inputCls} /></Field>
           <Field label="對方的反應、感興趣的主題"><textarea value={reaction} onChange={e => setReaction(e.target.value)} maxLength={1000} rows={2} className={areaCls} /></Field>
           <Field label="下次計畫"><textarea value={plan} onChange={e => setPlan(e.target.value)} maxLength={1000} rows={2} placeholder="例如：帶〈家庭幸福〉手冊" className={areaCls} /></Field>
-          <Field label="下次預計探訪" hint="會更新到名單上"><OptionalDate value={next} onChange={setNext} label="下次預計探訪" /></Field>
+          <Field as="div" label="下次預計探訪" hint="會更新到名單上"><OptionalDate value={next} onChange={setNext} label="下次預計探訪" /></Field>
         </div>
         <div className="mt-4 grid grid-cols-[1fr_2fr] gap-2">
           <button onClick={onClose} className="h-12 rounded-xl bg-card font-medium">取消</button>

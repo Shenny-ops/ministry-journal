@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Plus, Pencil, Trash2, Search, BookOpen, MapP
 import { StudentSheet } from '../components/StudentSheet'
 import { SessionSheet } from '../components/SessionSheet'
 import { Confirm } from '../components/Sheet'
-import { deleteStudent, setSkip, listSessions, listStudents, studentStatusLabel, STUDENT_STATUS, type Session, type Student, type StudentStatus } from '../data/students'
+import { deleteStudent, setSkip, updateStudent, listSessions, listStudents, studentStatusLabel, STUDENT_STATUS, type Session, type Student, type StudentStatus } from '../data/students'
 import { fromKey, labelDay, todayKey } from '../lib/dates'
 import { friendlyError } from '../lib/errors'
 import { useToast } from '../components/Toast'
@@ -128,6 +128,14 @@ function Detail({ student: s, onBack, bump, onOpenContact }: { student: Student;
     catch (e) { toast(friendlyError(e), 'error') }
   }
 
+  async function clearNext() {
+    try {
+      await updateStudent(s.id, { next_session_date: null })
+      toast(isRegular(s.frequency) ? `已清除，之後會依「${s.frequency}」從上次上課自動排` : '已清除下次上課日期')
+      bump()
+    } catch (e) { toast(friendlyError(e), 'error') }
+  }
+
   async function remove() {
     try { await deleteStudent(s.id); toast('已刪除學生資料，續訪資料仍保留'); setConfirm(false); onBack(); bump() }
     catch (e) { toast(friendlyError(e), 'error') }
@@ -154,7 +162,12 @@ function Detail({ student: s, onBack, bump, onOpenContact }: { student: Student;
       </button>
 
       <section className="mt-3 divide-y divide-line">
-        <div className="flex justify-between gap-3 py-3"><span className="text-muted">下次上課</span><span className="text-right"><span className={`tnum ${n.tone}`}>{n.text}</span>{exp && exp !== s.next_session_date && isRegular(s.frequency) && <span className="block text-xs text-muted">依{s.frequency}自動排</span>}</span></div>
+        <div className="flex items-center justify-between gap-3 py-3"><span className="text-muted">下次上課</span>
+          <span className="flex items-center gap-2">
+            <span className="text-right"><span className={`tnum ${n.tone}`}>{n.text}</span>{exp && exp !== s.next_session_date && isRegular(s.frequency) && <span className="block text-xs text-muted">依{s.frequency}自動排</span>}</span>
+            {s.next_session_date && <button onClick={clearNext} className="h-8 shrink-0 rounded-lg border border-line px-2 text-xs text-muted">清除</button>}
+          </span>
+        </div>
         <Row label="目前進度" value={s.current_progress} />
         <Row label="教材" value={s.study_material} />
         <Row label="上課頻率" value={s.frequency} />

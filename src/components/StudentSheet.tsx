@@ -4,7 +4,7 @@ import { Field, OptionalDate, inputCls, areaCls } from './Field'
 import { createStudentFromContact, createStudentWithContact, updateStudent, STUDENT_STATUS, type Student, type StudentStatus } from '../data/students'
 import { parseArea } from '../lib/geo'
 import { todayKey } from '../lib/dates'
-import { FREQUENCIES } from '../lib/schedule'
+import { FREQUENCIES, isRegular } from '../lib/schedule'
 import { friendlyError } from '../lib/errors'
 import { useToast } from './Toast'
 
@@ -74,7 +74,9 @@ export function StudentSheet({ open, fromContact, editing, onClose, onSaved }: P
           <p className="text-xs text-muted">如果這位原本就在續訪名單裡，請到他的續訪頁按「轉成聖經學生」，才不會重複建立。</p>
         </>}
         <Field label="開始日期"><input type="date" value={start} max={todayKey()} onChange={e => setStart(e.target.value)} className={inputCls} /></Field>
-        <Field label="下次上課"><OptionalDate value={next} onChange={setNext} label="下次上課" /></Field>
+        <Field as="div" label="下次上課"><OptionalDate value={next} onChange={setNext} label="下次上課" />
+          {!next && isRegular(frequency) && <p className="mt-1 text-xs text-muted">空著的話，會依「{frequency}」從上次上課自動排。不想自動排，頻率請選「不固定」，或把狀態改成「暫停」。</p>}
+        </Field>
         <Field label="使用的教材"><input value={material} onChange={e => setMaterial(e.target.value)} maxLength={100} placeholder="例如：教材名稱" className={inputCls} /></Field>
         <Field label="目前進度"><input value={progress} onChange={e => setProgress(e.target.value)} maxLength={100} placeholder="例如：第 5 課" className={inputCls} /></Field>
         <Field label="上課頻率" hint="固定頻率會自動排出之後的上課日">

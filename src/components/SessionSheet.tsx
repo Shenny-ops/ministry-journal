@@ -63,7 +63,7 @@ export function SessionSheet({ open, student, editing, onClose, onSaved }: { ope
           <Field label="使用教材"><input value={material} onChange={e => setMaterial(e.target.value)} maxLength={100} className={inputCls} /></Field>
           <Field label="本次學習內容"><textarea value={content} onChange={e => setContent(e.target.value)} maxLength={2000} rows={3} className={areaCls} /></Field>
           <Field label="備註"><textarea value={notes} onChange={e => setNotes(e.target.value)} maxLength={1000} rows={2} placeholder="例如：對復活的希望很感動" className={areaCls} /></Field>
-          <Field label="下次上課" hint={!editing && next && student.frequency && nextAfter(date, student.frequency) === next ? `依「${student.frequency}」自動排在 ${labelDay(next)}` : '會更新到學生資料'}><OptionalDate value={next} onChange={setNext} label="下次上課" /></Field>
+          <Field as="div" label="下次上課" hint={!editing && next && student.frequency && nextAfter(date, student.frequency) === next ? `依「${student.frequency}」自動排在 ${labelDay(next)}` : '會更新到學生資料'}><OptionalDate value={next} onChange={setNext} label="下次上課" /></Field>
         </div>
         <div className="mt-4 grid grid-cols-[1fr_2fr] gap-2">
           <button onClick={onClose} className="h-12 rounded-xl bg-card font-medium">取消</button>

@@ -90,8 +90,8 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
           <input value={area} onChange={e => { setArea(e.target.value); setAreaTouched(true) }} maxLength={30} placeholder="例如：中壢區" className={inputCls} />
         </Field>
         <Field label="電話或聯絡方式（選填）"><input value={phone} onChange={e => setPhone(e.target.value)} maxLength={60} inputMode="tel" className={inputCls} /></Field>
-        <Field label="第一次拜訪"><OptionalDate value={first} max={todayKey()} onChange={setFirst} label="第一次拜訪" /></Field>
-        <Field label="下次預計探訪" hint={next ? '' : '沒有要排可以空著'}><OptionalDate value={next} onChange={setNext} label="下次預計探訪" /></Field>
+        <Field as="div" label="第一次拜訪"><OptionalDate value={first} max={todayKey()} onChange={setFirst} label="第一次拜訪" /></Field>
+        <Field as="div" label="下次預計探訪" hint={next ? '' : '沒有要排可以空著'}><OptionalDate value={next} onChange={setNext} label="下次預計探訪" /></Field>
         <div>
           <span className="mb-1 flex items-baseline justify-between text-sm text-muted">興趣程度<span className="text-xs">再點同一顆星可以清除</span></span>
           <div className="-ml-2"><Stars value={interest} onChange={setInterest} /></div>

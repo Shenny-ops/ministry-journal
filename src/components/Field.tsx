@@ -10,18 +10,20 @@ export function OptionalDate({ value, onChange, max, min, label }: { value: stri
       <input type="date" value={value} max={max} min={min} aria-label={label} onChange={e => onChange(e.target.value)}
         className={`${inputCls} ${value ? '' : 'text-muted'}`} />
       {value && (
-        <button type="button" onClick={() => onChange('')} aria-label={`清除${label ?? '日期'}`}
+        <button type="button" onClick={e => { e.preventDefault(); e.stopPropagation(); onChange('') }} aria-label={`清除${label ?? '日期'}`}
           className="h-11 shrink-0 rounded-xl border border-line px-2.5 text-sm text-muted">清除</button>
       )}
     </div>
   )
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+/** 有「清除」按鈕的欄位要用 as="div"：包在 label 裡的按鈕，在 iPhone 上一按會變成點日期欄位 */
+export function Field({ label, hint, children, as = 'label' }: { label: string; hint?: string; children: ReactNode; as?: 'label' | 'div' }) {
+  const Tag = as
   return (
-    <label className="block">
+    <Tag className="block">
       <span className="mb-1 flex items-baseline justify-between text-sm text-muted">{label}{hint && <span className="text-xs">{hint}</span>}</span>
       {children}
-    </label>
+    </Tag>
   )
 }
