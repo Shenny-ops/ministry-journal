@@ -184,7 +184,11 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
                 </div>
                 {(c.area || c.address) && <p className="mt-0.5 truncate text-sm text-muted">{c.area && <span className="text-caramel-light">{c.area}・</span>}{c.address}</p>}
                 <div className="tnum mt-1.5 grid grid-cols-2 gap-2 text-sm">
-                  <span className="min-w-0"><span className="block text-xs text-muted">上次拜訪</span><span className={c.last_visit_date ? 'text-ink' : 'text-muted'}>{lastLabel(c.last_visit_date, today)}</span>{c.last_not_home && <span className="block text-xs text-stone">不在家</span>}</span>
+                  <span className="min-w-0">
+                    <span className="block text-xs text-muted">{c.last_visit_date || !c.first_contact_date ? '上次拜訪' : '第一次拜訪'}</span>
+                    <span className={c.last_visit_date || c.first_contact_date ? 'text-ink' : 'text-muted'}>{lastLabel(c.last_visit_date ?? c.first_contact_date, today)}</span>
+                    {c.last_not_home && <span className="block text-xs text-stone">不在家</span>}
+                  </span>
                   <span className="min-w-0"><span className="block text-xs text-muted">下次探訪</span><span className={n.tone}>{n.text}</span></span>
                 </div>
               </button>
@@ -316,13 +320,13 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
       )}
 
       <section className="mt-4 divide-y divide-line">
-        <div className="flex justify-between gap-3 py-3"><span className="text-muted">上次拜訪</span><span className="tnum text-right">{lastLabel(visits[0]?.visit_date, today)}{visits[0]?.not_home && <span className="block text-xs text-stone">不在家</span>}</span></div>
+        <div className="flex justify-between gap-3 py-3"><span className="text-muted">上次拜訪</span><span className="tnum text-right">{visits[0] ? lastLabel(visits[0].visit_date, today) : c.first_contact_date ? `${lastLabel(c.first_contact_date, today)}（第一次）` : '還沒有拜訪紀錄'}{visits[0]?.not_home && <span className="block text-xs text-stone">不在家</span>}</span></div>
         <div className="flex justify-between gap-3 py-3"><span className="text-muted">下次探訪</span><span className={`tnum ${n.tone}`}>{n.text}</span></div>
         {c.phone && (
           <div className="flex items-center justify-between gap-3 py-3"><span className="text-muted">聯絡方式</span>
             <a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`} className="flex items-center gap-1.5 text-sage-deep"><Phone size={15} />{c.phone}</a></div>
         )}
-        {c.first_contact_date && <div className="flex justify-between gap-3 py-3"><span className="text-muted">第一次接觸</span><span className="tnum">{labelDay(c.first_contact_date)}</span></div>}
+        {c.first_contact_date && <div className="flex justify-between gap-3 py-3"><span className="text-muted">第一次拜訪</span><span className="tnum">{labelDay(c.first_contact_date)}</span></div>}
         {c.notes && <div className="py-3"><p className="text-sm text-muted">備註</p><p className="mt-1 whitespace-pre-line">{c.notes}</p></div>}
       </section>
 

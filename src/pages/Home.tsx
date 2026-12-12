@@ -276,7 +276,7 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
                   <MapPin size={16} className="shrink-0 text-mustard" />
                   <span className="min-w-0">
                     <b className="block truncate">{c.name}</b>
-                    <span className="tnum block truncate text-xs text-muted">{c.area ? `${c.area}・` : ''}{c.last_visit_date ? `上次 ${labelDay(c.last_visit_date)}${c.last_not_home ? '（不在家）' : ''}` : '還沒有拜訪紀錄'}</span>
+                    <span className="tnum block truncate text-xs text-muted">{c.area ? `${c.area}・` : ''}{c.last_visit_date ? `上次 ${labelDay(c.last_visit_date)}${c.last_not_home ? '（不在家）' : ''}` : c.first_contact_date ? `第一次 ${labelDay(c.first_contact_date)}` : '還沒有拜訪紀錄'}</span>
                   </span>
                 </button>
                 {selected <= today && (

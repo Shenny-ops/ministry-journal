@@ -91,7 +91,7 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
         </Field>
         <Field label="電話或聯絡方式（選填）"><input value={phone} onChange={e => setPhone(e.target.value)} maxLength={60} inputMode="tel" className={inputCls} /></Field>
         <div className="grid grid-cols-2 gap-2">
-          <Field label="第一次接觸"><input type="date" value={first} max={todayKey()} onChange={e => setFirst(e.target.value)} className={inputCls} /></Field>
+          <Field label="第一次拜訪"><input type="date" value={first} max={todayKey()} onChange={e => setFirst(e.target.value)} className={inputCls} /></Field>
           <Field label="下次預計探訪"><input type="date" value={next} onChange={e => setNext(e.target.value)} className={inputCls} /></Field>
         </div>
         <div>
