@@ -7,7 +7,7 @@ export function friendlyError(e: unknown): string {
   if (/Invalid login credentials/i.test(msg)) return 'Email 或密碼不正確。'
   if (/JWT|expired|session/i.test(msg) || err?.status === 401) return '登入已過期，請重新登入。'
   if (err?.code === '42501' || /permission|row-level security/i.test(msg)) return '沒有權限執行這個動作。'
-  if (err?.code === '42P01' || err?.code === 'PGRST205') return '資料庫還沒更新：請先在 Supabase 執行最新的 SQL。'
+  if (['42P01', '42703', 'PGRST204', 'PGRST205'].includes(err?.code ?? '')) return '資料庫還沒更新：請先在 Supabase 執行最新的 SQL。'
   if (/未來日期|future/i.test(msg)) return '不能記錄未來的日期。'
   if (err?.code === '23514') return '資料格式不正確（時間要大於 0 分鐘）。'
   return '發生錯誤，請稍後再試。'

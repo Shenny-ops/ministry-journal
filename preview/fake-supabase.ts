@@ -5,7 +5,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
 const key = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const ago = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return key(d) }
 
-const db: Record<string, Row[]> = { ministry_entries: [], service_year_goals: [], monthly_reports: [], profiles: [{ id: 'preview-user', display_name: '' }] }
+const db: Record<string, Row[]> = { ministry_entries: [], service_year_goals: [], monthly_reports: [], profiles: [{ id: 'preview-user', display_name: '', last_backup_at: null, created_at: new Date(Date.now() - 400 * 864e5).toISOString() }] }
 const ahead = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return key(d) }
 if (mode !== 'empty') {
   const notes = ['上午挨家挨戶', '下午續訪', '公共見證', '', '電話見證', '寫信']
@@ -49,13 +49,18 @@ class Q implements PromiseLike<any> {
   lte(c: string, v: any) { this.filters.push(r => r[c] <= v); return this }
   order(c: string, o?: { ascending?: boolean }) { this.orders.push([c, o?.ascending !== false]); return this }
   limit(n: number) { this.lim = n; return this }
+  private off = 0
+  range(a: number, b: number) { this.off = a; this.lim = b - a + 1; return this }
   single() { return this }
   private run() {
     const rows = db[this.table]
     if (this.op === 'insert') {
-      if (rows.some(r => r.id === this.payload.id)) return { data: null, error: { code: '23505', message: 'duplicate' } }
-      if (!(this.payload.duration_minutes > 0)) return { data: null, error: { code: '23514', message: 'check' } }
-      rows.push({ ...this.payload, created_at: new Date().toISOString() }); return { data: null, error: null }
+      const list = Array.isArray(this.payload) ? this.payload : [this.payload]
+      for (const p of list) {
+        if (p.id && rows.some(r => r.id === p.id)) return { data: null, error: { code: '23505', message: 'duplicate' } }
+        if (this.table === 'ministry_entries' && !(p.duration_minutes > 0)) return { data: null, error: { code: '23514', message: 'check' } }
+      }
+      list.forEach(p => rows.push({ ...p, created_at: new Date().toISOString() })); return { data: null, error: null }
     }
     if (this.op === 'upsert') {
       const ex = rows.find(r => this.keys.every(k => r[k] === this.payload[k]))
@@ -66,7 +71,7 @@ class Q implements PromiseLike<any> {
     if (this.op === 'update') { hit.forEach(r => Object.assign(r, this.payload)); return { data: null, error: null } }
     if (this.op === 'delete') { db[this.table] = rows.filter(r => !hit.includes(r)); return { data: null, error: null } }
     const sorted = [...hit].sort((a, b) => { for (const [c, asc] of this.orders) { if (a[c] < b[c]) return asc ? -1 : 1; if (a[c] > b[c]) return asc ? 1 : -1 } return 0 })
-    const out = sorted.slice(0, this.lim).map(r => ({ ...r }))
+    const out = sorted.slice(this.off, this.off + this.lim).map(r => ({ ...r }))
     return { data: this.one ? (out[0] ?? null) : out, error: null }
   }
   then<T1, T2>(ok?: (v: any) => T1, bad?: (e: any) => T2) {

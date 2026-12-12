@@ -10,6 +10,7 @@ import { fmtLong, fmtParts } from '../lib/time'
 import { CATEGORIES, catLabel, isCredit, type Category } from '../lib/categories'
 import { createEntry, listEntries, listRecent, updateEntry, type Entry } from '../data/entries'
 import { getReport } from '../data/reports'
+import { getBackupStatus } from '../data/backup'
 import { ReportSheet } from '../components/ReportSheet'
 import { FileText } from '../components/icons'
 import { useToast } from '../components/Toast'
@@ -37,6 +38,7 @@ export function Home({ version, bump, onSettings, userId }: { version: number; b
   const [recent, setRecent] = useState<Entry[]>([])
   const [reportOpen, setReportOpen] = useState(false)
   const [reportDue, setReportDue] = useState(false)
+  const [backupDue, setBackupDue] = useState(false)
   const lastMonth = useMemo(() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return { y: d.getFullYear(), m0: d.getMonth() } }, [])
 
   const grid = useMemo(() => calendarGrid(view.y, view.m0), [view])
@@ -72,6 +74,14 @@ export function Home({ version, bump, onSettings, userId }: { version: number; b
       .then(([list, r]) => setReportDue(list.some(e => !e.planned) && !r?.sent_at))
       .catch(() => {})
   }, [version, lastMonth])
+
+  // 超過 30 天沒備份（從沒備份過就從開始使用那天算），首頁提醒
+  useEffect(() => {
+    getBackupStatus().then(({ last, since }) => {
+      const from = last ?? since
+      setBackupDue(!!from && Date.now() - new Date(from).getTime() > 30 * 864e5)
+    }).catch(() => {})
+  }, [version])
 
   const shift = (n: number) => setView(v => { const d = new Date(v.y, v.m0 + n, 1); return { y: d.getFullYear(), m0: d.getMonth() } })
   const goToday = () => { const d = new Date(); setView({ y: d.getFullYear(), m0: d.getMonth() }); setSelected(today) }
@@ -120,6 +130,13 @@ export function Home({ version, bump, onSettings, userId }: { version: number; b
           <FileText size={20} className="shrink-0 text-sage-deep" />
           <span className="min-w-0 flex-1"><b className="text-sage-deep">{lastMonth.m0 + 1} 月的傳道報告準備好了</b><span className="block text-xs text-muted">點開確認聖經學生數，再複製傳出去</span></span>
           <ChevronRight size={18} className="shrink-0 text-sage-deep" />
+        </button>
+      )}
+
+      {backupDue && (
+        <button onClick={onSettings} className="mt-3 flex w-full items-center justify-between gap-3 rounded-xl border border-line px-4 py-2.5 text-left text-sm">
+          <span className="text-muted">已經超過 30 天沒備份了，到設定下載一份吧</span>
+          <ChevronRight size={16} className="shrink-0 text-caramel-light" />
         </button>
       )}
 

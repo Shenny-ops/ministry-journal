@@ -4,10 +4,11 @@ import { supabase } from '../lib/supabase'
 import { getDisplayName, saveDisplayName } from '../data/profile'
 import { useToast } from '../components/Toast'
 import { friendlyError } from '../lib/errors'
+import { BackupSection } from '../components/BackupSection'
 
-export const APP_VERSION = '0.1.0'
+export const APP_VERSION = '0.2.0'
 
-export function SettingsPage({ email, userId, onBack }: { email: string; userId: string; onBack: () => void }) {
+export function SettingsPage({ email, userId, onBack, onChanged }: { email: string; userId: string; onBack: () => void; onChanged: () => void }) {
   const toast = useToast()
   const [name, setName] = useState('')
   const [saved, setSaved] = useState('')
@@ -34,9 +35,10 @@ export function SettingsPage({ email, userId, onBack }: { email: string; userId:
         <div className="flex justify-between p-4"><span className="text-muted">版本</span><span className="tnum">{APP_VERSION}</span></div>
         <div className="flex justify-between p-4"><span className="text-muted">資料同步</span><span className="text-sage-deep">即時儲存到雲端</span></div>
       </section>
+      <BackupSection userId={userId} onRestored={onChanged} />
       <section className="mt-4 rounded-2xl bg-card p-4 text-sm leading-relaxed">
         <p className="mb-1 flex items-center gap-1.5 font-bold"><ShieldCheck size={16} className="text-sage-deep" />隱私與安全</p>
-        <p className="text-muted">所有資料只屬於你的帳號，由資料庫權限（RLS）把關：沒登入或其他帳號都讀不到、改不到。匯出、備份和刪除帳號會在後面的階段加入。</p>
+        <p className="text-muted">所有資料只屬於你的帳號，由資料庫權限（RLS）把關：沒登入或其他帳號都讀不到、改不到。刪除帳號會在後面的階段加入。</p>
       </section>
       <button onClick={signOut} className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-line font-medium text-danger">
         <LogOut size={18} /> 登出

@@ -26,7 +26,7 @@ export function App() {
   const go = (t: Tab) => { setSettings(false); setTab(t); window.scrollTo(0, 0) }
   return (
     <div key={uid} className="min-h-dvh">
-      {settings ? <SettingsPage email={session.user.email ?? ''} userId={session.user.id} onBack={() => setSettings(false)} />
+      {settings ? <SettingsPage email={session.user.email ?? ''} userId={session.user.id} onBack={() => setSettings(false)} onChanged={bump} />
         : tab === 'home' ? <Home version={version} bump={bump} onSettings={() => setSettings(true)} userId={session.user.id} />
         : tab === 'stats' ? <Stats version={version} bump={bump} userId={session.user.id} />
         : tab === 'visits' ? <Placeholder title="續訪" en="Return visits" phase="第二階段" items={['續訪名單、搜尋、依狀態篩選', '每次探訪的紀錄與經文', '下次探訪日期排序', 'Google／Apple 地圖導航']} />

@@ -8,5 +8,5 @@
 
 ## 測試結果（本機模擬 Supabase，2026/12/12）
 
-`supabase/tests/security_test.sql`：45/45 PASS，涵蓋本人讀寫、防重複、時間與日期檢查、
+`supabase/tests/security_test.sql`：50/50 PASS（001＋002），涵蓋本人讀寫、防重複、時間與日期檢查、備份時間、還原批次新增、
 類別檢查、冒名、跨帳號讀寫刪、未登入、月報告、刪除帳號後無殘留資料。

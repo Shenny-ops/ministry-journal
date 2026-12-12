@@ -38,6 +38,11 @@ select pg_temp.expect_rows('目標只有一筆且為 400', $q$select 1 from serv
 select pg_temp.expect_fail('目標 0 小時被擋', $q$insert into service_year_goals (service_year, goal_hours) values (2027, 0)$q$);
 select pg_temp.expect_rows('本人讀得到自己的 profile', $q$select 1 from profiles$q$, 1);
 select pg_temp.expect_ok('本人改名字', $q$update profiles set display_name = '心萱'$q$);
+select pg_temp.expect_ok('本人記錄備份時間', $q$update profiles set last_backup_at = now()$q$);
+select pg_temp.expect_rows('讀得到備份時間', $q$select 1 from profiles where last_backup_at is not null$q$, 1);
+select pg_temp.expect_fail('不能改 profile 的 id', $q$update profiles set id = '22222222-2222-2222-2222-222222222222'$q$);
+select pg_temp.expect_ok('還原：一次新增多筆（保留原 id）', $q$insert into ministry_entries (id, entry_date, duration_minutes, category) values ('bbbbbbbb-0000-0000-0000-000000000001', '2025-05-01', 60, 'ministry'), ('bbbbbbbb-0000-0000-0000-000000000002', '2025-05-02', 30, 'bethel')$q$);
+delete from ministry_entries where id::text like 'bbbbbbbb%';
 
 select pg_temp.expect_ok('新增月報告（upsert）', $q$insert into monthly_reports (month, bible_studies) values ('2026-11-01', 2) on conflict (user_id, month) do update set bible_studies = excluded.bible_studies$q$);
 select pg_temp.expect_ok('標記已交', $q$insert into monthly_reports (month, bible_studies, sent_at) values ('2026-11-01', 3, now()) on conflict (user_id, month) do update set bible_studies = excluded.bible_studies, sent_at = excluded.sent_at$q$);
@@ -55,6 +60,7 @@ select pg_temp.expect_rows('別人只看到自己的 profile', $q$select 1 from 
 update ministry_entries set duration_minutes = 1;
 delete from ministry_entries; delete from service_year_goals;
 update profiles set display_name = 'hack' where id = '11111111-1111-1111-1111-111111111111';
+update profiles set last_backup_at = null where id = '11111111-1111-1111-1111-111111111111';
 
 -- 未登入
 reset request.jwt.claim.sub; set role anon;
@@ -71,6 +77,7 @@ select pg_temp.expect_rows('別人改不到我的時間', $q$select 1 from minis
 select pg_temp.expect_rows('別人刪不到我的紀錄', $q$select 1 from ministry_entries where user_id = '11111111-1111-1111-1111-111111111111'$q$, 4);
 select pg_temp.expect_rows('別人刪不到我的目標', $q$select 1 from service_year_goals$q$, 1);
 select pg_temp.expect_rows('別人刪不到我的月報告', $q$select 1 from monthly_reports$q$, 1);
+select pg_temp.expect_rows('別人改不到我的備份時間', $q$select 1 from profiles where last_backup_at is not null$q$, 1);
 select pg_temp.expect_rows('別人改不到我的名字', $q$select 1 from profiles where display_name = '心萱'$q$, 1);
 select pg_temp.expect_rows('RLS 全部開啟', $q$select 1 from pg_class where relname in ('profiles','ministry_entries','service_year_goals','monthly_reports') and relrowsecurity$q$, 4);
 select pg_temp.expect_rows('anon 沒有任何資料表權限', $q$select 1 from information_schema.role_table_grants where grantee = 'anon' and table_schema = 'public'$q$, 0);

@@ -21,16 +21,16 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   )
 }
 
-export function Confirm({ open, text, okLabel, onOk, onCancel }: { open: boolean; text: string; okLabel: string; onOk: () => void; onCancel: () => void }) {
+export function Confirm({ open, text, okLabel, onOk, onCancel, tone = 'danger' }: { open: boolean; text: string; okLabel: string; onOk: () => void; onCancel: () => void; tone?: 'danger' | 'ok' }) {
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
       <div className="anim-fade absolute inset-0 bg-ink/40" onClick={onCancel} />
       <div role="alertdialog" aria-modal="true" className="anim-fade relative w-full max-w-xs rounded-2xl bg-paper p-5 text-center">
-        <p className="mb-5 leading-relaxed">{text}</p>
+        <p className="mb-5 whitespace-pre-line leading-relaxed">{text}</p>
         <div className="grid grid-cols-2 gap-2">
           <button onClick={onCancel} className="h-11 rounded-xl bg-card font-medium">取消</button>
-          <button onClick={onOk} className="h-11 rounded-xl bg-danger font-medium text-white">{okLabel}</button>
+          <button onClick={onOk} className={`h-11 rounded-xl font-medium text-white ${tone === 'ok' ? 'bg-sage-deep' : 'bg-danger'}`}>{okLabel}</button>
         </div>
       </div>
     </div>
