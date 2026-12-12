@@ -13,11 +13,13 @@ interface Props {
   open: boolean
   date: string
   editing: Entry | null
+  /** 從「待確認」打開：預設改成已完成 */
+  confirming?: boolean
   onClose: () => void
   onSaved: (date: string) => void
 }
 
-export function EntrySheet({ open, date, editing, onClose, onSaved }: Props) {
+export function EntrySheet({ open, date, editing, confirming, onClose, onSaved }: Props) {
   const toast = useToast()
   const [d, setD] = useState(date)
   const [min, setMin] = useState(0)
@@ -33,10 +35,10 @@ export function EntrySheet({ open, date, editing, onClose, onSaved }: Props) {
     setD(editing?.entry_date ?? date)
     setMin(editing?.duration_minutes ?? 0)
     setNotes(editing?.notes ?? '')
-    setPlanned(editing?.planned ?? (date > todayKey()))
+    setPlanned(confirming ? false : editing?.planned ?? (date > todayKey()))
     setCat(editing?.category ?? 'ministry')
     setDraftId(crypto.randomUUID())
-  }, [open, editing, date])
+  }, [open, editing, date, confirming])
 
   const today = todayKey()
   const future = d > today
@@ -50,7 +52,7 @@ export function EntrySheet({ open, date, editing, onClose, onSaved }: Props) {
       const payload = { entry_date: d, duration_minutes: min, notes: notes.trim() || null, planned: isPlanned, category: cat }
       if (editing) await updateEntry(editing.id, payload)
       else await createEntry({ id: draftId, ...payload })
-      toast(editing ? '已更新' : isPlanned ? '已加入規劃' : '已記錄')
+      toast(confirming && !isPlanned ? '已完成' : editing ? '已更新' : isPlanned ? '已加入規劃' : '已記錄')
       onSaved(d)
       onClose()
     } catch (e) { toast(friendlyError(e), 'error') }
@@ -67,7 +69,7 @@ export function EntrySheet({ open, date, editing, onClose, onSaved }: Props) {
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} title={editing ? '編輯紀錄' : future ? '規劃時間' : '新增時間'}>
+      <Sheet open={open} onClose={onClose} title={confirming ? '確認實際時間' : editing ? '編輯紀錄' : future ? '規劃時間' : '新增時間'}>
         <div className="mb-3"><CategoryPicker value={cat} onChange={setCat} /></div>
         {isCredit(cat) && <p className="-mt-1 mb-3 text-xs text-terracotta">折抵時數會分開統計，不會加進傳道時數。</p>}
         <label className="mb-3 flex items-center justify-between gap-3">

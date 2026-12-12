@@ -37,6 +37,19 @@ export async function listRecent(limit = 8): Promise<Entry[]> {
   return (data ?? []) as Entry[]
 }
 
+/** 日子已經到了（今天或以前）但還沒確認的規劃 */
+export async function listPendingPlans(today: string): Promise<Entry[]> {
+  const { data, error } = await supabase
+    .from('ministry_entries')
+    .select(COLS)
+    .eq('planned', true)
+    .lte('entry_date', today)
+    .order('entry_date', { ascending: true })
+    .order('created_at', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as Entry[]
+}
+
 /** id 由前端產生：同一筆重送時資料庫會擋下重複（23505），視為已成功，不會變成兩筆 */
 export async function createEntry(input: { id: string; entry_date: string; duration_minutes: number; notes: string | null; planned: boolean; category: Category }): Promise<void> {
   const { error } = await supabase.from('ministry_entries').insert(input)

@@ -8,7 +8,8 @@ import { useEntries, sumByDate } from '../hooks/useEntries'
 import { calendarGrid, fromKey, labelDay, labelDayLong, monthKey, toKey, todayKey } from '../lib/dates'
 import { fmtLong, fmtParts } from '../lib/time'
 import { CATEGORIES, catLabel, isCredit, type Category } from '../lib/categories'
-import { createEntry, listEntries, listRecent, updateEntry, type Entry } from '../data/entries'
+import { createEntry, listEntries, listPendingPlans, listRecent, updateEntry, type Entry } from '../data/entries'
+import { PendingPlans } from '../components/PendingPlans'
 import { getReport } from '../data/reports'
 import { getBackupStatus } from '../data/backup'
 import { listContacts, type Contact } from '../data/contacts'
@@ -34,7 +35,8 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
   const today = todayKey()
   const [view, setView] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m0: d.getMonth() } })
   const [selected, setSelected] = useState(today)
-  const [sheet, setSheet] = useState<{ open: boolean; editing: Entry | null }>({ open: false, editing: null })
+  const [sheet, setSheet] = useState<{ open: boolean; editing: Entry | null; confirming?: boolean }>({ open: false, editing: null })
+  const [pending, setPending] = useState<Entry[]>([])
   const [quick, setQuick] = useState(0)
   const [quickCat, setQuickCat] = useState<Category>('ministry')
   const [quickBusy, setQuickBusy] = useState(false)
@@ -74,6 +76,7 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
   const isFuture = selected > today
 
   useEffect(() => { listRecent(8).then(setRecent).catch(() => {}) }, [version])
+  useEffect(() => { listPendingPlans(today).then(setPending).catch(() => setPending([])) }, [version, today])
 
   // 每月 1 日起，上個月有紀錄但還沒標記「已交」，首頁就顯示報告提醒
   useEffect(() => {
@@ -171,6 +174,8 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
           <ChevronRight size={18} className="shrink-0 text-sage-deep" />
         </button>
       )}
+
+      <PendingPlans plans={pending} onChanged={bump} onEdit={e => setSheet({ open: true, editing: e, confirming: true })} />
 
       {backupDue && (
         <button onClick={onSettings} className="mt-3 flex w-full items-center justify-between gap-3 rounded-xl border border-line px-4 py-2.5 text-left text-sm">
@@ -319,7 +324,7 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
       </section>
 
       <ReportSheet open={reportOpen} initial={lastMonth} userId={userId} onClose={() => setReportOpen(false)} onChanged={bump} />
-      <EntrySheet open={sheet.open} date={selected} editing={sheet.editing}
+      <EntrySheet open={sheet.open} date={selected} editing={sheet.editing} confirming={sheet.confirming}
         onClose={() => setSheet({ open: false, editing: null })} onSaved={onSaved} />
     </div>
   )

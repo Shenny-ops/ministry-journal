@@ -16,7 +16,7 @@ if (mode !== 'empty') {
   })
   add(0, 90, '上午挨家挨戶')
   const plan = (k: string, min: number, note: string) => db.ministry_entries.push({ id: crypto.randomUUID(), entry_date: k, duration_minutes: min, notes: note, planned: true, category: 'ministry', created_at: new Date().toISOString() })
-  plan(ahead(1), 120, '上午挨家挨戶'); plan(ahead(4), 90, '公共見證'); plan(ahead(7), 120, '上午挨家挨戶'); plan(ahead(8), 60, '續訪'); plan(ahead(11), 120, '上午挨家挨戶')
+  plan(ago(1), 90, '上午挨家挨戶'); plan(ago(0), 60, '公共見證'); plan(ahead(1), 120, '上午挨家挨戶'); plan(ahead(4), 90, '公共見證'); plan(ahead(7), 120, '上午挨家挨戶'); plan(ahead(8), 60, '續訪'); plan(ahead(11), 120, '上午挨家挨戶')
   db.ministry_entries.push({ id: crypto.randomUUID(), entry_date: ahead(5), duration_minutes: 240, notes: '伯特利', planned: true, category: 'bethel', created_at: new Date().toISOString() })
   db.ministry_entries.push({ id: crypto.randomUUID(), entry_date: ahead(7), duration_minutes: 180, notes: '大會志工', planned: true, category: 'other', created_at: new Date().toISOString() })
   add(1, 60, '公共見證'); add(1, 45, '下午續訪'); add(3, 180, '翻譯部門', 'bethel'); add(9, 240, '王國聚會所建築工程', 'other')
