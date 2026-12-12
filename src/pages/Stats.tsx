@@ -82,7 +82,7 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
   }
 
   return (
-    <div className="mx-auto max-w-md px-4 pb-28">
+    <div className="mx-auto max-w-md px-4 pb-28 md:max-w-2xl md:px-8 md:pb-12 lg:max-w-5xl">
       <header className="safe-t pt-4">
         <p className="text-[0.7rem] font-medium tracking-wide text-caramel-light">Statistics</p>
         <div className="flex items-center justify-between">
@@ -97,7 +97,9 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
 
       {error && <p className="mt-3 rounded-xl bg-card p-3 text-sm text-danger">{error}</p>}
 
-      <section className="mt-6 text-center">
+      <div className="lg:mt-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-10">
+      <div>
+      <section className="mt-6 text-center lg:rounded-2xl lg:bg-card lg:py-6">
         <p className="text-sm text-muted">年度傳道累計</p>
         <p className="tnum mt-1 text-5xl font-bold text-sage-deep">{tp.h}<span className="mx-1 text-xl font-medium">小時</span>{tp.m > 0 && <>{tp.m}<span className="ml-1 text-xl font-medium">分</span></>}</p>
         <p className="tnum mt-2 text-sm text-muted">{recorded.length} 個月有紀錄{recorded.length > 0 && `・平均每月 ${fmtLong(avg)}`}</p>
@@ -162,6 +164,7 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
         )}
       </section>
 
+      </div>
       <section className="mt-6">
         <div className="grid grid-cols-[2.75rem_minmax(0,1fr)_5.5rem] items-center gap-x-2 gap-y-2.5 text-sm">
           {months.map(m => (
@@ -198,6 +201,7 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
         <p className="mt-1.5 text-center text-xs text-muted">點上面的月份，也可以看那個月的報告</p>
       </section>
 
+      </div>
       <ReportSheet open={report !== null} initial={report ?? { y: 2000, m0: 0 }} userId={userId} onClose={() => setReport(null)} onChanged={bump} />
 
       <p className="mt-8 rounded-xl bg-card p-3 text-xs leading-relaxed text-muted">

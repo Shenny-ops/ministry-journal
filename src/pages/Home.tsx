@@ -173,7 +173,7 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
 
   const mp = fmtParts(monthMin)
   return (
-    <div className="mx-auto max-w-md px-4 pb-28">
+    <div className="mx-auto max-w-md px-4 pb-28 md:max-w-2xl md:px-8 md:pb-12 lg:max-w-6xl">
       {/* 頂部 */}
       <header className="safe-t flex items-center justify-between pt-4">
         <div>
@@ -192,6 +192,9 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
 
       {error && <p className="mt-3 rounded-xl bg-card p-3 text-sm text-danger">{error}</p>}
 
+      {/* 平板：左邊月曆、右邊當天與本月 */}
+      <div className="lg:mt-2 lg:grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start lg:gap-8">
+      <div>
       {reportDue && (
         <button onClick={() => setReportOpen(true)} className="mt-3 flex w-full items-center gap-3 rounded-xl bg-sage-soft px-4 py-3 text-left">
           <FileText size={20} className="shrink-0 text-sage-deep" />
@@ -215,9 +218,12 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
           totals={totals} credit={creditTotals} planned={plannedTotals} plannedCredit={plannedCreditTotals} leave={leaveTotals} plannedLeave={plannedLeaveTotals}
           visitDays={new Set(visitMap.keys())} studyDays={new Set(studyMap.keys())} onSelect={selectDay} />
       </section>
+      </div>
+
+      <div>
 
       {/* 選取日期 */}
-      <section className="mt-3 rounded-2xl bg-card p-4">
+      <section className="mt-3 rounded-2xl bg-card p-4 md:p-5 lg:mt-2">
         <div className="flex items-start justify-between gap-2">
           <h2 className="font-bold">{labelDayLong(selected)}</h2>
           <span className="tnum shrink-0 text-right leading-tight">
@@ -366,6 +372,8 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
           </ul>
         )}
       </section>
+      </div>
+      </div>
 
       <RescheduleSheet student={moving} from={selected} onClose={() => setMoving(null)} onSaved={bump} />
       <ScheduleSheet open={scheduling} date={selected} students={students} contacts={contacts} onClose={() => setScheduling(false)} onSaved={bump} />

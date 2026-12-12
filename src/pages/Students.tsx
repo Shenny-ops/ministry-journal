@@ -52,7 +52,7 @@ export function Students({ version, bump, openId, setOpenId, onOpenContact }: Pr
   if (openId && open) return <Detail student={open} onBack={() => setOpenId(null)} bump={bump} onOpenContact={onOpenContact} />
 
   return (
-    <div className="mx-auto max-w-md px-4 pb-28">
+    <div className="mx-auto max-w-md px-4 pb-28 md:max-w-5xl md:px-8 md:pb-12">
       <header className="safe-t flex items-end justify-between pt-4">
         <div>
           <p className="text-[0.7rem] font-medium tracking-wide text-caramel-light">Bible students</p>
@@ -73,11 +73,11 @@ export function Students({ version, bump, openId, setOpenId, onOpenContact }: Pr
 
       {error && <p className="mt-3 rounded-xl bg-card p-3 text-sm text-danger">{error}</p>}
 
-      <ul className="mt-3 divide-y divide-line">
+      <ul className="mt-3 divide-y divide-line md:grid md:grid-cols-2 md:gap-x-8 md:divide-y-0">
         {list.map(s => {
           const n = nextText(nextExpected(s, today), today)
           return (
-            <li key={s.id}>
+            <li key={s.id} className="md:border-b md:border-line">
               <button onClick={() => setOpenId(s.id)} className="w-full py-3.5 text-left">
                 <div className="flex items-baseline justify-between gap-3">
                   <b className="min-w-0 truncate text-[1.05rem]">{s.contact?.name ?? '（未命名）'}</b>
@@ -153,7 +153,7 @@ function Detail({ student: s, onBack, bump, onOpenContact }: { student: Student;
     ? <div className="flex justify-between gap-3 py-3"><span className="shrink-0 text-muted">{label}</span><span className="text-right">{value}</span></div> : null
 
   return (
-    <div className="mx-auto max-w-md px-4 pb-28">
+    <div className="mx-auto max-w-md px-4 pb-28 md:max-w-2xl md:px-8 md:pb-12">
       <header className="safe-t flex items-center justify-between pt-4">
         <button onClick={onBack} className="-ml-2 flex h-11 items-center gap-0.5 pr-3 text-caramel"><ChevronLeft size={24} />聖經學生</button>
         <button onClick={() => setEdit(true)} className="flex h-10 items-center gap-1 px-2 text-sm text-sage-deep"><Pencil size={15} />編輯</button>

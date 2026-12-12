@@ -6,7 +6,7 @@ import { useToast } from '../components/Toast'
 import { friendlyError } from '../lib/errors'
 import { BackupSection } from '../components/BackupSection'
 
-export const APP_VERSION = '0.11.0'
+export const APP_VERSION = '0.12.0'
 
 export function SettingsPage({ email, userId, onBack, onChanged }: { email: string; userId: string; onBack: () => void; onChanged: () => void }) {
   const toast = useToast()
@@ -22,7 +22,7 @@ export function SettingsPage({ email, userId, onBack, onChanged }: { email: stri
     try { sessionStorage.clear() } catch { /* 忽略 */ }
   }
   return (
-    <div className="mx-auto max-w-md px-4 pb-28">
+    <div className="mx-auto max-w-md px-4 pb-28 md:max-w-xl md:px-8 md:pb-12">
       <header className="safe-t flex items-center gap-1 pt-4">
         <button onClick={onBack} aria-label="返回" className="grid h-11 w-10 place-items-center text-caramel"><ChevronLeft size={24} /></button>
         <h1 className="text-xl font-bold text-caramel">設定</h1>

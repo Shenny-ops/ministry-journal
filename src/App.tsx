@@ -30,7 +30,7 @@ export function App() {
   const openContact = (id: string) => { setSettings(false); setContactId(id); setTab('visits'); window.scrollTo(0, 0) }
   const openStudent = (id: string) => { setSettings(false); setStudentId(id); setTab('students'); window.scrollTo(0, 0) }
   return (
-    <div key={uid} className="min-h-dvh">
+    <div key={uid} className="min-h-dvh md:pl-24">
       {settings ? <SettingsPage email={session.user.email ?? ''} userId={session.user.id} onBack={() => setSettings(false)} onChanged={bump} />
         : tab === 'home' ? <Home version={version} bump={bump} onSettings={() => setSettings(true)} userId={session.user.id} onOpenContact={openContact} onOpenStudent={openStudent} />
         : tab === 'stats' ? <Stats version={version} bump={bump} userId={session.user.id} />

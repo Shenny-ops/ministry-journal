@@ -10,10 +10,10 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   }, [open, onClose])
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center">
+    <div className="fixed inset-0 z-40 flex items-end justify-center md:items-center md:p-6">
       <div className="anim-fade absolute inset-0 bg-ink/30" onClick={onClose} />
-      <div role="dialog" aria-modal="true" aria-label={title} className="anim-sheet safe-b relative max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-2xl bg-paper px-5 pt-3 pb-5">
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-beige" />
+      <div role="dialog" aria-modal="true" aria-label={title} className="anim-sheet safe-b relative max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-2xl bg-paper px-5 pt-3 pb-5 md:max-h-[85dvh] md:max-w-lg md:rounded-2xl md:px-7 md:pt-5 md:pb-6">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-beige md:hidden" />
         <h2 className="mb-4 text-lg font-bold text-caramel">{title}</h2>
         {children}
       </div>

@@ -106,7 +106,7 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
 
   const withPos = contacts.filter(c => c.lat != null).length
   return (
-    <div className="mx-auto max-w-md px-4 pb-28">
+    <div className="mx-auto max-w-md px-4 pb-28 md:max-w-5xl md:px-8 md:pb-12">
       <header className="safe-t flex items-end justify-between pt-4">
         <div>
           <p className="text-[0.7rem] font-medium tracking-wide text-caramel-light">Return visits</p>
@@ -170,11 +170,11 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
 
       {error && <p className="mt-3 rounded-xl bg-card p-3 text-sm text-danger">{error}</p>}
 
-      <ul className="mt-3 divide-y divide-line">
+      <ul className="mt-3 divide-y divide-line md:grid md:grid-cols-2 md:gap-x-8 md:divide-y-0">
         {list.map(({ c, d }) => {
           const n = nextLabel(c.next_visit_date, today)
           return (
-            <li key={c.id}>
+            <li key={c.id} className="md:border-b md:border-line">
               <button onClick={() => setOpenId(c.id)} className="w-full py-3.5 text-left">
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="flex min-w-0 items-center gap-2"><b className="min-w-0 truncate text-[1.05rem]">{c.name}</b>{c.interest > 0 && <Stars value={c.interest} size={13} />}</span>
@@ -273,7 +273,7 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
   }
 
   return (
-    <div className="mx-auto max-w-md px-4 pb-28">
+    <div className="mx-auto max-w-md px-4 pb-28 md:max-w-2xl md:px-8 md:pb-12">
       <header className="safe-t flex items-center justify-between pt-4">
         <button onClick={onBack} className="-ml-2 flex h-11 items-center gap-0.5 pr-3 text-caramel"><ChevronLeft size={24} />續訪</button>
         <button onClick={onEdit} className="flex h-10 items-center gap-1 px-2 text-sm text-sage-deep"><Pencil size={15} />編輯</button>

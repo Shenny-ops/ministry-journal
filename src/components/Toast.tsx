@@ -16,7 +16,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={show}>
       {children}
       {t && (
-        <div role="status" className={`anim-fade fixed left-1/2 bottom-24 z-50 -translate-x-1/2 rounded-full px-5 py-2.5 text-sm shadow-sm ${t.kind === 'error' ? 'bg-danger text-white' : 'bg-ink text-paper'}`}>
+        <div role="status" className={`anim-fade fixed left-1/2 bottom-24 z-50 -translate-x-1/2 md:bottom-8 rounded-full px-5 py-2.5 text-sm shadow-sm ${t.kind === 'error' ? 'bg-danger text-white' : 'bg-ink text-paper'}`}>
           {t.msg}
         </div>
       )}
