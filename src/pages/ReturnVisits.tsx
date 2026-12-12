@@ -205,7 +205,7 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
   const today = todayKey()
   const [visits, setVisits] = useState<Visit[]>([])
   const [vsheet, setVsheet] = useState<{ open: boolean; editing: Visit | null }>({ open: false, editing: null })
-  const [confirm, setConfirm] = useState<'' | 'delete' | 'pos'>('')
+  const [confirm, setConfirm] = useState<'' | 'delete' | 'pos' | 'clear'>('')
   const [locating, setLocating] = useState(false)
   const [ver, setVer] = useState(0)
 
@@ -225,6 +225,22 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
     catch (e) { toast(e instanceof Error && /定位|位置/.test(e.message) ? e.message : friendlyError(e), 'error') }
     finally { setLocating(false) }
   }
+  async function clearPos() {
+    setConfirm('')
+    try { await updateContact(c.id, { lat: null, lng: null, geo_source: null }); toast('已清除位置'); bump() }
+    catch (e) { toast(friendlyError(e), 'error') }
+  }
+  async function useAddress() {
+    if (!c.address) return
+    setLocating(true)
+    try {
+      allowGeocode()
+      if (await geocodeContact(c.id, c.address)) { toast('已改用地址估算位置'); bump() }
+      else toast('這個地址查不到位置，可以在門口按「記下這裡的位置」', 'error')
+    } catch (e) { toast(e instanceof Error ? e.message : friendlyError(e), 'error') }
+    finally { setLocating(false) }
+  }
+
   async function remove() {
     try { await deleteContact(c.id); toast('已刪除'); setConfirm(''); onBack(); bump() }
     catch (e) { toast(friendlyError(e), 'error') }
@@ -264,9 +280,17 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
             <a href={links.google} target="_blank" rel="noopener" className="flex h-11 items-center justify-center gap-1.5 rounded-xl bg-sage-deep text-sm font-bold text-white"><Navigation size={16} />Google 地圖</a>
             <a href={links.apple} target="_blank" rel="noopener" className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-sage-deep text-sm font-bold text-sage-deep"><Navigation size={16} />Apple 地圖</a>
           </div>
-          <button onClick={() => c.geo_source === 'gps' ? setConfirm('pos') : savePos()} disabled={locating} className="mt-2 flex h-10 w-full items-center justify-center gap-1.5 text-sm text-muted">
+          <button onClick={() => setConfirm('pos')} disabled={locating} className="mt-2 flex h-10 w-full items-center justify-center gap-1.5 text-sm text-muted">
             <LocateFixed size={15} />{locating ? '定位中…' : c.geo_source === 'gps' ? '已記下位置・重新記錄' : c.geo_source === 'address' ? '目前用地址估算・在門口按這裡會更準' : '記下這裡的位置（在對方家門口按）'}
           </button>
+          {pos && (
+            <div className="flex justify-center gap-4 text-xs">
+              <button onClick={() => setConfirm('clear')} className="h-9 px-2 text-muted underline decoration-dotted underline-offset-4">清除位置</button>
+              {c.address && c.geo_source === 'gps' && (
+                <button onClick={useAddress} disabled={locating} className="h-9 px-2 text-muted underline decoration-dotted underline-offset-4">改用地址估算</button>
+              )}
+            </div>
+          )}
         </section>
       )}
 
@@ -308,7 +332,8 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
       <ContactSheet open={sheet.open} editing={sheet.editing} onClose={() => setSheet({ open: false, editing: null })} onSaved={() => bump()} />
       <StudentSheet open={convert} fromContact={{ id: c.id, name: c.name }} editing={null} onClose={() => setConvert(false)} onSaved={id => { setVer(v => v + 1); bump(); onOpenStudent(id) }} />
       <Confirm open={confirm === 'delete'} text={`確定要刪除「${c.name}」嗎？${visits.length ? `${visits.length} 筆探訪紀錄也會一起刪除，` : ''}刪除後無法復原。\n\n如果只是不再拜訪，可以改成「已結束」保留紀錄。${student ? '\n\n這位是聖經學生，要先刪除學生資料才能刪除。' : ''}`} okLabel="刪除" onOk={remove} onCancel={() => setConfirm('')} />
-      <Confirm open={confirm === 'pos'} text="要用你現在的位置取代原本記下的位置嗎？" okLabel="重新記錄" tone="ok" onOk={savePos} onCancel={() => setConfirm('')} />
+      <Confirm open={confirm === 'clear'} text="要清除這位續訪記下的位置嗎？地址不會被刪掉，之後可以重新記錄。" okLabel="清除" onOk={clearPos} onCancel={() => setConfirm('')} />
+      <Confirm open={confirm === 'pos'} text={c.geo_source === 'gps' ? '要用你現在的位置取代原本記下的位置嗎？' : `要把你現在的位置記成「${c.name}」家的位置嗎？\n請在對方家門口再按。`} okLabel="記下位置" tone="ok" onOk={savePos} onCancel={() => setConfirm('')} />
     </div>
   )
 }
