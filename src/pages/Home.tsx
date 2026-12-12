@@ -274,8 +274,10 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
               <div key={c.id} className="flex items-center gap-2">
                 <button onClick={() => onOpenContact(c.id)} className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left">
                   <MapPin size={16} className="shrink-0 text-mustard" />
-                  <b className="shrink-0">{c.name}</b>
-                  <span className="min-w-0 truncate text-sm text-muted">{c.area ?? c.address}</span>
+                  <span className="min-w-0">
+                    <b className="block truncate">{c.name}</b>
+                    <span className="tnum block truncate text-xs text-muted">{c.area ? `${c.area}・` : ''}{c.last_visit_date ? `上次 ${labelDay(c.last_visit_date)}${c.last_not_home ? '（不在家）' : ''}` : '還沒有拜訪紀錄'}</span>
+                  </span>
                 </button>
                 {selected <= today && (
                   <button onClick={() => setNotHome({ id: c.id, name: c.name })} className="h-9 shrink-0 rounded-lg border border-line px-3 text-sm text-stone">不在家</button>

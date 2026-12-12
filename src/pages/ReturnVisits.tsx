@@ -18,6 +18,13 @@ import { BookOpen } from '../components/icons'
 
 type Sort = 'next' | 'interest' | 'near' | 'name'
 
+/** 上次拜訪：日期＋幾天前 */
+function lastLabel(k: string | null | undefined, today: string): string {
+  if (!k) return '還沒有拜訪紀錄'
+  const diff = Math.round((fromKey(today).getTime() - fromKey(k).getTime()) / 864e5)
+  return `${labelDay(k)}・${diff === 0 ? '今天' : diff === 1 ? '昨天' : `${diff} 天前`}`
+}
+
 function nextLabel(k: string | null, today: string): { text: string; tone: string } {
   if (!k) return { text: '還沒排下次', tone: 'text-muted' }
   const diff = Math.round((fromKey(k).getTime() - fromKey(today).getTime()) / 864e5)
@@ -176,9 +183,9 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
                     : c.status !== 'active' ? <span className="shrink-0 rounded bg-card px-1.5 text-xs text-muted">{statusLabel(c.status)}</span> : null}
                 </div>
                 {(c.area || c.address) && <p className="mt-0.5 truncate text-sm text-muted">{c.area && <span className="text-caramel-light">{c.area}・</span>}{c.address}</p>}
-                <div className="tnum mt-1 flex justify-between gap-2 text-sm">
-                  <span className={n.tone}>下次 {n.text}</span>
-                  {c.last_visit_date && <span className="shrink-0 text-muted">上次 {labelDay(c.last_visit_date)}{c.last_not_home && <span className="text-stone">・不在家</span>}</span>}
+                <div className="tnum mt-1.5 grid grid-cols-2 gap-2 text-sm">
+                  <span className="min-w-0"><span className="block text-xs text-muted">上次拜訪</span><span className={c.last_visit_date ? 'text-ink' : 'text-muted'}>{lastLabel(c.last_visit_date, today)}</span>{c.last_not_home && <span className="block text-xs text-stone">不在家</span>}</span>
+                  <span className="min-w-0"><span className="block text-xs text-muted">下次探訪</span><span className={n.tone}>{n.text}</span></span>
                 </div>
               </button>
             </li>
@@ -309,6 +316,7 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
       )}
 
       <section className="mt-4 divide-y divide-line">
+        <div className="flex justify-between gap-3 py-3"><span className="text-muted">上次拜訪</span><span className="tnum text-right">{lastLabel(visits[0]?.visit_date, today)}{visits[0]?.not_home && <span className="block text-xs text-stone">不在家</span>}</span></div>
         <div className="flex justify-between gap-3 py-3"><span className="text-muted">下次探訪</span><span className={`tnum ${n.tone}`}>{n.text}</span></div>
         {c.phone && (
           <div className="flex items-center justify-between gap-3 py-3"><span className="text-muted">聯絡方式</span>
