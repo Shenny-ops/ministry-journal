@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Sheet } from './Sheet'
 import { Field, inputCls, areaCls } from './Field'
 import { createContact, updateContact, geocodeContact, STATUS, type Contact, type ContactStatus } from '../data/contacts'
-import { parseArea } from '../lib/geo'
-import { geocodeAllowed } from '../lib/geocode'
+import { parseArea, getPosition, type LatLng } from '../lib/geo'
+import { LocateFixed, Check } from './icons'
+import { geocodeAllowed, reverseGeocode } from '../lib/geocode'
 import { todayKey } from '../lib/dates'
 import { friendlyError } from '../lib/errors'
 import { useToast } from './Toast'
@@ -21,6 +22,8 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
   const [first, setFirst] = useState('')
   const [next, setNext] = useState('')
   const [busy, setBusy] = useState(false)
+  const [here, setHere] = useState<LatLng | null>(null)
+  const [locating, setLocating] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -28,12 +31,26 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
     setName(editing?.name ?? ''); setAddress(editing?.address ?? ''); setArea(editing?.area ?? '')
     setAreaTouched(!!editing?.area); setPhone(editing?.phone ?? ''); setNotes(editing?.notes ?? '')
     setStatus(editing?.status ?? 'active'); setFirst(editing?.first_contact_date ?? (editing ? '' : todayKey()))
-    setNext(editing?.next_visit_date ?? '')
+    setNext(editing?.next_visit_date ?? ''); setHere(null)
   }, [open, editing])
 
   function onAddress(v: string) {
     setAddress(v)
     if (!areaTouched) setArea(parseArea(v))
+  }
+
+  async function locate() {
+    setLocating(true)
+    try {
+      const p = await getPosition()
+      setHere(p)
+      // 地址還沒填：用目前位置帶入大概的地址（只傳座標給 OpenStreetMap）
+      if (!address.trim()) {
+        const a = await reverseGeocode(p.lat, p.lng).catch(() => null)
+        if (a) { onAddress(a); toast('已記下位置，並帶入大概的地址，請補上門牌號碼') } else toast('已記下目前位置')
+      } else toast('已記下目前位置')
+    } catch (e) { toast((e as Error).message, 'error') }
+    finally { setLocating(false) }
   }
 
   async function save() {
@@ -46,9 +63,10 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
     try {
       const addrChanged = !editing || (editing.address ?? '') !== (input.address ?? '')
       // 地址改了：原本用地址估算的位置要重算；GPS 記下的位置保留
-      if (editing) await updateContact(editing.id, addrChanged && editing.geo_source === 'address' ? { ...input, lat: null, lng: null, geo_source: null } : input)
-      else await createContact(id, input)
-      if (input.address && addrChanged && geocodeAllowed() && editing?.geo_source !== 'gps') {
+      const gps = here ? { lat: here.lat, lng: here.lng, geo_source: 'gps' as const } : null
+      if (editing) await updateContact(editing.id, gps ? { ...input, ...gps } : addrChanged && editing.geo_source === 'address' ? { ...input, lat: null, lng: null, geo_source: null } : input)
+      else await createContact(id, gps ? { ...input, ...gps } : input)
+      if (!gps && input.address && addrChanged && geocodeAllowed() && editing?.geo_source !== 'gps') {
         geocodeContact(editing?.id ?? id, input.address).then(ok => { if (ok) onSaved(editing?.id ?? id) }).catch(() => {})
       }
       toast(editing ? '已更新' : '已新增續訪')
@@ -62,6 +80,10 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
       <div className="space-y-3">
         <Field label="姓名或稱呼"><input value={name} onChange={e => setName(e.target.value)} maxLength={60} placeholder="例如：王太太、早餐店老闆" className={inputCls} /></Field>
         <Field label="地址"><input value={address} onChange={e => onAddress(e.target.value)} maxLength={200} placeholder="例如：桃園市中壢區環北路 50 號" className={inputCls} /></Field>
+        <button type="button" onClick={here ? () => setHere(null) : locate} disabled={locating}
+          className={`-mt-1 flex h-10 w-full items-center justify-center gap-1.5 rounded-xl text-sm ${here ? 'bg-sage-soft font-medium text-sage-deep' : 'border border-dashed border-sage-deep text-sage-deep'}`}>
+          {here ? <><Check size={16} />已記下這裡的位置・按這裡取消</> : <><LocateFixed size={16} />{locating ? '定位中…' : '記下這裡的位置（在門口按）'}</>}
+        </button>
         <Field label="地區" hint="會從地址自動帶入，可以改">
           <input value={area} onChange={e => { setArea(e.target.value); setAreaTouched(true) }} maxLength={30} placeholder="例如：中壢區" className={inputCls} />
         </Field>

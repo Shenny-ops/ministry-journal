@@ -31,6 +31,7 @@ const realFetch = window.fetch.bind(window)
 window.fetch = (async (input: any, init?: any) => {
   const url = String(input)
   if (!url.includes('nominatim.openstreetmap.org')) return realFetch(input, init)
+  if (url.includes('/reverse')) return new Response(JSON.stringify({ address: { city: '桃園市', suburb: '桃園區', road: '中正路' } }), { status: 200, headers: { 'Content-Type': 'application/json' } })
   const q = decodeURIComponent(url.split('q=')[1] ?? '')
   const base: Record<string, [number, number]> = { 中壢: [24.9575, 121.2250], 桃園: [24.9930, 121.3010], 八德: [24.9285, 121.2840], 板橋: [25.0110, 121.4630] }
   const hit = Object.entries(base).find(([k]) => q.includes(k))

@@ -48,4 +48,20 @@ export async function geocode(address: string): Promise<(LatLng & { precision: G
   return null
 }
 
+/** 用座標查大概的地址（路名層級），讓使用者再補門牌 */
+export async function reverseGeocode(lat: number, lng: number): Promise<string | null> {
+  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=zh-TW&lat=${lat}&lon=${lng}`
+  const res = await fetch(url, { headers: { Accept: 'application/json' } })
+  if (!res.ok) return null
+  const d = await res.json() as { address?: Record<string, string> }
+  const a = d.address
+  if (!a) return null
+  const city = a.city ?? a.county ?? a.state ?? ''
+  const district = a.suburb ?? a.city_district ?? a.town ?? a.village ?? ''
+  const road = a.road ?? ''
+  const no = a.house_number ? `${a.house_number}號` : ''
+  const out = `${city}${district}${road}${no}`
+  return out || null
+}
+
 export { wait }

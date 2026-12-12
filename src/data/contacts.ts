@@ -62,7 +62,7 @@ export async function listDueContacts(date: string): Promise<Contact[]> {
   return (data ?? []) as Contact[]
 }
 
-export async function createContact(id: string, input: ContactInput): Promise<void> {
+export async function createContact(id: string, input: ContactInput & { lat?: number | null; lng?: number | null; geo_source?: 'gps' | 'address' | null }): Promise<void> {
   const { error } = await supabase.from('contacts').insert({ id, ...input })
   if (error && error.code !== '23505') throw error
 }
