@@ -4,7 +4,7 @@ import { useEntries } from '../hooks/useEntries'
 import { monthKey, serviceYearMonths, serviceYearOf, serviceYearRange, todayKey } from '../lib/dates'
 import { fmtLong, fmtParts } from '../lib/time'
 import { getGoal, saveGoal, type Goal } from '../data/goals'
-import { CATEGORIES, isCredit } from '../lib/categories'
+import { isCredit, isLeave } from '../lib/categories'
 import { useToast } from '../components/Toast'
 import { ReportSheet } from '../components/ReportSheet'
 import { FileText } from '../components/icons'
@@ -36,21 +36,21 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
       y, m0, k,
       min: done.reduce((s, e) => s + e.duration_minutes, 0),
       credit: list.filter(e => !e.planned && isCredit(e.category)).reduce((s, e) => s + e.duration_minutes, 0),
+      leave: list.filter(e => !e.planned && isLeave(e.category)).reduce((s, e) => s + e.duration_minutes, 0),
       plan: list.filter(e => e.planned && e.category === 'ministry').reduce((s, e) => s + e.duration_minutes, 0),
-      planC: list.filter(e => e.planned && e.category !== 'ministry').reduce((s, e) => s + e.duration_minutes, 0),
+      planC: list.filter(e => e.planned && isCredit(e.category)).reduce((s, e) => s + e.duration_minutes, 0),
+      planL: list.filter(e => e.planned && isLeave(e.category)).reduce((s, e) => s + e.duration_minutes, 0),
       days: new Set(done.map(e => e.entry_date)).size,
     }
   }), [entries, sy])
   const total = months.reduce((s, m) => s + m.min, 0)
   const planTotal = months.reduce((s, m) => s + m.plan + (includeCredit ? m.planC : 0), 0)
   const creditTotal = months.reduce((s, m) => s + m.credit, 0)
-  const creditByCat = CATEGORIES.filter(c => isCredit(c.id)).map(c => ({
-    ...c, min: entries.filter(e => !e.planned && e.category === c.id).reduce((s, e) => s + e.duration_minutes, 0),
-  }))
+  const leaveTotal = months.reduce((s, m) => s + m.leave, 0)
   const counted = total + (includeCredit ? creditTotal : 0)
   const recorded = months.filter(m => m.min > 0)
   const avg = recorded.length ? Math.round(total / recorded.length) : 0
-  const max = Math.max(60, ...months.map(m => m.min + m.credit + m.plan + m.planC))
+  const max = Math.max(60, ...months.map(m => m.min + m.credit + m.leave + m.plan + m.planC + m.planL))
   const nowKey = todayKey().slice(0, 7)
   const tp = fmtParts(total)
 
@@ -103,16 +103,17 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
         <p className="tnum mt-2 text-sm text-muted">{recorded.length} 個月有紀錄{recorded.length > 0 && `・平均每月 ${fmtLong(avg)}`}</p>
       </section>
 
-      {creditTotal > 0 && (
-        <section className="mt-6 rounded-2xl border border-line p-4">
-          <div className="flex items-baseline justify-between">
-            <p className="font-bold">折抵時數</p>
-            <p className="tnum font-bold text-terracotta">{h1(creditTotal)} 小時</p>
+      {(creditTotal > 0 || leaveTotal > 0) && (
+        <section className="mt-6 grid grid-cols-2 gap-2">
+          <div className="rounded-2xl border border-line p-4">
+            <p className="text-sm text-muted">其他服務（折抵）</p>
+            <p className="tnum mt-1 text-2xl font-bold text-terracotta">{h1(creditTotal)}<span className="ml-1 text-sm font-medium">小時</span></p>
           </div>
-          <div className="tnum mt-2 flex gap-4 text-sm text-muted">
-            {creditByCat.map(c => <span key={c.id}>{c.label} {h1(c.min)} 小時</span>)}
+          <div className="rounded-2xl border border-line p-4">
+            <p className="text-sm text-muted">休假</p>
+            <p className="tnum mt-1 text-2xl font-bold text-stone">{h1(leaveTotal)}<span className="ml-1 text-sm font-medium">小時</span></p>
           </div>
-          <p className="mt-2 text-xs text-muted">分開統計，不包含在上面的傳道時數裡。</p>
+          <p className="col-span-2 text-xs text-muted">都分開統計，不包含在上面的傳道時數裡。</p>
         </section>
       )}
 
@@ -172,6 +173,8 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
                 <div className="h-full bg-terracotta/80" style={{ width: `${(m.credit / max) * 100}%` }} />
                 <div className="h-full bg-sage/30" style={{ width: `${(m.plan / max) * 100}%` }} />
                 <div className="h-full bg-terracotta/25" style={{ width: `${(m.planC / max) * 100}%` }} />
+                <div className="h-full bg-stone/60" style={{ width: `${(m.leave / max) * 100}%` }} />
+                <div className="h-full bg-stone/20" style={{ width: `${(m.planL / max) * 100}%` }} />
               </div>
               <span className="tnum text-right">
                 {m.min || m.credit ? <><b className="font-semibold">{h1(m.min)}h</b>{m.credit ? <span className="ml-1 text-xs text-terracotta">+{h1(m.credit)}</span> : <span className="ml-1.5 text-xs text-muted">{m.days}天</span>}</>
@@ -183,7 +186,8 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
         </div>
         <p className="mt-3 flex justify-end gap-4 text-xs text-muted">
           <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-sage" />傳道</span>
-          <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-terracotta/80" />伯特利／其他</span>
+          <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-terracotta/80" />折抵</span>
+          <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-stone/60" />休假</span>
           <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-sage/30" /><i className="-ml-1 inline-block h-2.5 w-2.5 rounded-sm bg-terracotta/25" />規劃</span>
         </p>
         {loading && <p className="mt-3 text-center text-sm text-muted">讀取中…</p>}
@@ -197,7 +201,7 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
       <ReportSheet open={report !== null} initial={report ?? { y: 2000, m0: 0 }} userId={userId} onClose={() => setReport(null)} onChanged={bump} />
 
       <p className="mt-8 rounded-xl bg-card p-3 text-xs leading-relaxed text-muted">
-        年度傳道累計和平均只算已完成的傳道時數，折抵和規劃都不算。平均每月＝年度累計時數 ÷ 有紀錄的月份數（沒有紀錄的月份不列入）。每年 9 月 1 日自動進入新年度，過去年度的紀錄和目標都會保留。
+        年度傳道累計和平均只算已完成的傳道時數，折抵、休假和規劃都不算。平均每月＝年度累計時數 ÷ 有紀錄的月份數（沒有紀錄的月份不列入）。每年 9 月 1 日自動進入新年度，過去年度的紀錄和目標都會保留。
       </p>
     </div>
   )

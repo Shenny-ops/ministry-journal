@@ -5,7 +5,7 @@ import { listEntries } from '../data/entries'
 import { getReport, saveReport, type MonthlyReport } from '../data/reports'
 import { getDisplayName, saveDisplayName } from '../data/profile'
 import { countStudiesInMonth } from '../data/students'
-import { CATEGORIES, isCredit } from '../lib/categories'
+import { isCredit, isLeave } from '../lib/categories'
 import { monthKey, todayKey } from '../lib/dates'
 import { fmtLong } from '../lib/time'
 import { friendlyError } from '../lib/errors'
@@ -48,16 +48,16 @@ export function ReportSheet({ open, initial, userId, onClose, onChanged }: Props
       if (!alive) return
       const done = list.filter(e => !e.planned)
       setMinistry(done.filter(e => e.category === 'ministry').reduce((s, e) => s + e.duration_minutes, 0))
-      setCredits(CATEGORIES.filter(c => isCredit(c.id))
-        .map(c => ({ label: c.label, min: done.filter(e => e.category === c.id).reduce((s, e) => s + e.duration_minutes, 0) }))
-        .filter(c => c.min > 0))
+      const credit = done.filter(e => isCredit(e.category)).reduce((s, e) => s + e.duration_minutes, 0)
+      const leave = done.filter(e => isLeave(e.category)).reduce((s, e) => s + e.duration_minutes, 0)
+      setCredits([{ label: '折抵', min: credit }, { label: '休假', min: leave }].filter(c => c.min > 0))
       setReport(r); setAuto(n); setManual(r?.bible_studies ?? null)
     }).catch(e => toast(friendlyError(e), 'error')).finally(() => alive && setLoading(false))
     return () => { alive = false }
   }, [open, first, last, toast])
 
   const shift = (n: number) => setM(v => { const d = new Date(v.y, v.m0 + n, 1); return { y: d.getFullYear(), m0: d.getMonth() } })
-  const note = credits.length ? '折抵 ' + credits.map(c => `${c.label} ${fmtLong(c.min)}`).join('、') : '無'
+  const note = credits.length ? credits.map(c => `${c.label} ${fmtLong(c.min)}`).join('、') : '無'
   const text = [
     '傳道報告',
     `名字：${name.trim()}`,
@@ -128,7 +128,7 @@ export function ReportSheet({ open, initial, userId, onClose, onChanged }: Props
         </p>
         <Row label="備註"><span className="text-sm text-terracotta">{note}</span></Row>
       </div>
-      <p className="mt-2 text-xs leading-relaxed text-muted">時間只算這個月已完成的傳道，規劃的不算；折抵時數放在備註。</p>
+      <p className="mt-2 text-xs leading-relaxed text-muted">時間只算這個月已完成的傳道，規劃的不算；折抵和休假寫在備註。</p>
 
       <div className="mt-4 grid grid-cols-2 gap-2">
         <button onClick={toggleSent} className={`flex h-12 items-center justify-center gap-1.5 rounded-xl font-medium ${report?.sent_at ? 'bg-sage-soft text-sage-deep' : 'border border-line'}`}>

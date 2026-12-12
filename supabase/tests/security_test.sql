@@ -27,7 +27,9 @@ select pg_temp.expect_fail('負數被擋', $q$insert into ministry_entries (entr
 select pg_temp.expect_fail('已完成紀錄不能是未來日期', $q$insert into ministry_entries (entry_date, duration_minutes) values (current_date + 10, 60)$q$);
 select pg_temp.expect_ok('未來日期可以存成規劃', $q$insert into ministry_entries (entry_date, duration_minutes, planned) values (current_date + 10, 60, true)$q$);
 select pg_temp.expect_fail('未來規劃不能直接改成已完成', $q$update ministry_entries set planned = false where entry_date = current_date + 10$q$);
-select pg_temp.expect_ok('伯特利服務類別', $q$insert into ministry_entries (entry_date, duration_minutes, category) values (current_date, 240, 'bethel')$q$);
+select pg_temp.expect_ok('其他服務（折抵）類別', $q$insert into ministry_entries (entry_date, duration_minutes, category) values (current_date, 240, 'other')$q$);
+select pg_temp.expect_ok('休假類別', $q$insert into ministry_entries (entry_date, duration_minutes, category, planned) values (current_date + 3, 480, 'leave', true)$q$);
+select pg_temp.expect_fail('舊的伯特利類別已改成其他服務', $q$insert into ministry_entries (entry_date, duration_minutes, category) values (current_date, 60, 'bethel')$q$);
 select pg_temp.expect_fail('不存在的類別被擋', $q$insert into ministry_entries (entry_date, duration_minutes, category) values (current_date, 60, 'xxx')$q$);
 select pg_temp.expect_fail('不能冒名別人（user_id）', $q$insert into ministry_entries (user_id, entry_date, duration_minutes) values ('22222222-2222-2222-2222-222222222222', current_date, 60)$q$);
 select pg_temp.expect_fail('不能改 user_id 欄位', $q$update ministry_entries set user_id = '22222222-2222-2222-2222-222222222222'$q$);
@@ -41,7 +43,7 @@ select pg_temp.expect_ok('本人改名字', $q$update profiles set display_name 
 select pg_temp.expect_ok('本人記錄備份時間', $q$update profiles set last_backup_at = now()$q$);
 select pg_temp.expect_rows('讀得到備份時間', $q$select 1 from profiles where last_backup_at is not null$q$, 1);
 select pg_temp.expect_fail('不能改 profile 的 id', $q$update profiles set id = '22222222-2222-2222-2222-222222222222'$q$);
-select pg_temp.expect_ok('還原：一次新增多筆（保留原 id）', $q$insert into ministry_entries (id, entry_date, duration_minutes, category) values ('bbbbbbbb-0000-0000-0000-000000000001', '2025-05-01', 60, 'ministry'), ('bbbbbbbb-0000-0000-0000-000000000002', '2025-05-02', 30, 'bethel')$q$);
+select pg_temp.expect_ok('還原：一次新增多筆（保留原 id）', $q$insert into ministry_entries (id, entry_date, duration_minutes, category) values ('bbbbbbbb-0000-0000-0000-000000000001', '2025-05-01', 60, 'ministry'), ('bbbbbbbb-0000-0000-0000-000000000002', '2025-05-02', 30, 'other')$q$);
 delete from ministry_entries where id::text like 'bbbbbbbb%';
 
 select pg_temp.expect_ok('新增月報告（upsert）', $q$insert into monthly_reports (month, bible_studies) values ('2026-11-01', 2) on conflict (user_id, month) do update set bible_studies = excluded.bible_studies$q$);
@@ -107,7 +109,7 @@ select pg_temp.expect_fail('沒有登入身分時不能刪帳號', $q$select pub
 -- 檢查別人的操作沒有生效
 reset role;
 select pg_temp.expect_rows('別人改不到我的時間', $q$select 1 from ministry_entries where id = 'aaaaaaaa-0000-0000-0000-000000000001' and duration_minutes = 120$q$, 1);
-select pg_temp.expect_rows('別人刪不到我的紀錄', $q$select 1 from ministry_entries where user_id = '11111111-1111-1111-1111-111111111111'$q$, 4);
+select pg_temp.expect_rows('別人刪不到我的紀錄', $q$select 1 from ministry_entries where user_id = '11111111-1111-1111-1111-111111111111'$q$, 5);
 select pg_temp.expect_rows('別人刪不到我的目標', $q$select 1 from service_year_goals$q$, 1);
 select pg_temp.expect_rows('別人刪不到我的月報告', $q$select 1 from monthly_reports$q$, 2);
 select pg_temp.expect_rows('別人改不到我的備份時間', $q$select 1 from profiles where last_backup_at is not null$q$, 1);

@@ -7,7 +7,7 @@ import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Settings, Plus, Penc
 import { useEntries, sumByDate } from '../hooks/useEntries'
 import { calendarGrid, fromKey, labelDay, labelDayLong, monthKey, toKey, todayKey } from '../lib/dates'
 import { fmtLong, fmtParts } from '../lib/time'
-import { CATEGORIES, catLabel, isCredit, type Category } from '../lib/categories'
+import { CATEGORIES, catLabel, catShort, catStyle, isCredit, isLeave, type Category } from '../lib/categories'
 import { createEntry, listEntries, listPendingPlans, listRecent, updateEntry, type Entry } from '../data/entries'
 import { PendingPlans } from '../components/PendingPlans'
 import { getReport } from '../data/reports'
@@ -24,9 +24,9 @@ import { friendlyError } from '../lib/errors'
 const sum = (list: Entry[]) => list.reduce((s, e) => s + e.duration_minutes, 0)
 
 function Tag({ e }: { e: Entry }) {
-  const credit = isCredit(e.category)
-  if (e.planned) return <span className={`shrink-0 rounded border border-dashed px-1.5 text-xs ${credit ? 'border-terracotta/70 text-terracotta' : 'border-sage-deep/70 text-sage-deep'}`}>規劃{credit ? `・${catLabel(e.category).replace('服務', '')}` : '・傳道'}</span>
-  if (credit) return <span className="shrink-0 rounded bg-terracotta-soft px-1.5 text-xs text-terracotta">{catLabel(e.category)}</span>
+  const st = catStyle(e.category)
+  if (e.planned) return <span className={`shrink-0 rounded border border-dashed px-1.5 text-xs ${st.border} ${st.text}`}>規劃・{catShort(e.category)}</span>
+  if (e.category !== 'ministry') return <span className={`shrink-0 rounded px-1.5 text-xs ${st.soft} ${st.text}`}>{catLabel(e.category)}</span>
   return null
 }
 
@@ -53,24 +53,29 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
   const grid = useMemo(() => calendarGrid(view.y, view.m0), [view])
   const { entries, error } = useEntries(toKey(grid[0]), toKey(grid[41]), version)
   const totals = useMemo(() => sumByDate(entries, 'ministry'), [entries])
-  const creditTotals = useMemo(() => sumByDate(entries, 'credit'), [entries])
-  const plannedTotals = useMemo(() => sumByDate(entries, 'planMinistry'), [entries])
-  const plannedCreditTotals = useMemo(() => sumByDate(entries, 'planCredit'), [entries])
+  const creditTotals = useMemo(() => sumByDate(entries, 'other'), [entries])
+  const leaveTotals = useMemo(() => sumByDate(entries, 'leave'), [entries])
+  const plannedTotals = useMemo(() => sumByDate(entries, 'ministry', true), [entries])
+  const plannedCreditTotals = useMemo(() => sumByDate(entries, 'other', true), [entries])
+  const plannedLeaveTotals = useMemo(() => sumByDate(entries, 'leave', true), [entries])
 
   const mk = monthKey(view.y, view.m0)
   const monthEntries = entries.filter(e => e.entry_date.startsWith(mk))
   const monthMinistry = monthEntries.filter(e => !e.planned && e.category === 'ministry')
   const monthMin = sum(monthMinistry)
   const activeDays = new Set(monthMinistry.map(e => e.entry_date)).size
-  const monthCredit = CATEGORIES.filter(c => isCredit(c.id))
+  // 本月：已完成的其他服務／休假，和各類別的規劃
+  const monthOthers = CATEGORIES.filter(c => c.id !== 'ministry')
     .map(c => ({ ...c, min: sum(monthEntries.filter(e => !e.planned && e.category === c.id)) }))
     .filter(c => c.min > 0)
-  const monthPlan = sum(monthEntries.filter(e => e.planned && e.category === 'ministry'))
-  const monthPlanCredit = sum(monthEntries.filter(e => e.planned && e.category !== 'ministry'))
+  const monthPlans = CATEGORIES
+    .map(c => ({ ...c, min: sum(monthEntries.filter(e => e.planned && e.category === c.id)) }))
+    .filter(c => c.min > 0)
 
   const dayEntries = entries.filter(e => e.entry_date === selected)
   const dayMin = sum(dayEntries.filter(e => !e.planned && e.category === 'ministry'))
-  const dayCredit = sum(dayEntries.filter(e => !e.planned && e.category !== 'ministry'))
+  const dayCredit = sum(dayEntries.filter(e => !e.planned && isCredit(e.category)))
+  const dayLeave = sum(dayEntries.filter(e => !e.planned && isLeave(e.category)))
   const dayPlan = sum(dayEntries.filter(e => e.planned))
   const isToday = selected === today
   const isFuture = selected > today
@@ -187,7 +192,7 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
       {/* 月曆 */}
       <section className="mt-2">
         <Calendar year={view.y} month0={view.m0} today={today} selected={selected}
-          totals={totals} credit={creditTotals} planned={plannedTotals} plannedCredit={plannedCreditTotals}
+          totals={totals} credit={creditTotals} planned={plannedTotals} plannedCredit={plannedCreditTotals} leave={leaveTotals} plannedLeave={plannedLeaveTotals}
           visitDays={new Set(visitMap.keys())} studyDays={new Set(studyMap.keys())} onSelect={selectDay} />
       </section>
 
@@ -198,6 +203,7 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
           <span className="tnum shrink-0 text-right leading-tight">
             {dayMin > 0 && <b className="font-bold text-sage-deep">{fmtLong(dayMin)}</b>}
             {dayCredit > 0 && <span className="block text-xs text-terracotta">折抵 {fmtLong(dayCredit)}</span>}
+            {dayLeave > 0 && <span className="block text-xs text-stone">休假 {fmtLong(dayLeave)}</span>}
             {dayPlan > 0 && <span className="block text-xs text-muted">規劃 {fmtLong(dayPlan)}</span>}
           </span>
         </div>
@@ -207,10 +213,11 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
             <div className="mb-3"><CategoryPicker value={quickCat} onChange={setQuickCat} /></div>
             <DurationInput value={quick} onChange={setQuick} />
             <button onClick={quickSave} disabled={!quick || quickBusy}
-              className={`mt-3 h-12 w-full rounded-xl font-bold text-white disabled:opacity-40 ${quickCat === 'ministry' ? 'bg-sage-deep' : 'bg-terracotta'}`}>
+              className={`mt-3 h-12 w-full rounded-xl font-bold text-white disabled:opacity-40 ${catStyle(quickCat).solid}`}>
               {quick ? `記錄今天${quickCat === 'ministry' ? '' : catLabel(quickCat)} ${fmtLong(quick)}` : '選好時間後按這裡記錄'}
             </button>
             {isCredit(quickCat) && <p className="mt-2 text-center text-xs text-terracotta">折抵時數會分開統計，不會加進傳道時數</p>}
+            {isLeave(quickCat) && <p className="mt-2 text-center text-xs text-stone">休假不會算進傳道或折抵時數</p>}
           </div>
         )}
 
@@ -221,9 +228,9 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
                 <button onClick={() => setSheet({ open: true, editing: e })} className="flex min-w-0 flex-1 items-center justify-between gap-3 py-3 text-left">
                   <span className="flex min-w-0 items-center gap-2">
                     <Tag e={e} />
-                    <span className="truncate text-muted">{e.notes || (isCredit(e.category) ? '' : '傳道')}</span>
+                    <span className="truncate text-muted">{e.notes || (e.category === 'ministry' ? '傳道' : '')}</span>
                   </span>
-                  <span className={`tnum flex shrink-0 items-center gap-2 ${isCredit(e.category) ? 'text-terracotta' : 'text-sage-deep'} ${e.planned ? 'opacity-80' : 'font-semibold'}`}>{fmtLong(e.duration_minutes)}<Pencil size={14} className="text-caramel-light" /></span>
+                  <span className={`tnum flex shrink-0 items-center gap-2 ${catStyle(e.category).text} ${e.planned ? 'opacity-80' : 'font-semibold'}`}>{fmtLong(e.duration_minutes)}<Pencil size={14} className="text-caramel-light" /></span>
                 </button>
                 {e.planned && e.entry_date <= today && (
                   <button onClick={() => markDone(e)} className="flex h-9 shrink-0 items-center gap-1 rounded-lg bg-sage-deep px-2.5 text-sm font-medium text-white"><Check size={15} />完成</button>
@@ -294,11 +301,10 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
           </div>
           <p className="tnum pb-1 text-muted">{activeDays} 天有紀錄</p>
         </div>
-        {(monthCredit.length > 0 || monthPlan > 0 || monthPlanCredit > 0) && (
+        {(monthOthers.length > 0 || monthPlans.length > 0) && (
           <div className="tnum mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3 text-sm">
-            {monthCredit.map(c => <span key={c.id} className="text-terracotta">{c.label} {fmtLong(c.min)}</span>)}
-            {monthPlan > 0 && <span className="text-sage-deep/80">規劃傳道 {fmtLong(monthPlan)}</span>}
-            {monthPlanCredit > 0 && <span className="text-terracotta/80">規劃伯特利／其他 {fmtLong(monthPlanCredit)}</span>}
+            {monthOthers.map(c => <span key={c.id} className={catStyle(c.id).text}>{c.label} {fmtLong(c.min)}</span>)}
+            {monthPlans.map(c => <span key={'p' + c.id} className={`${catStyle(c.id).text} opacity-75`}>規劃{c.short} {fmtLong(c.min)}</span>)}
           </div>
         )}
       </section>
@@ -315,7 +321,7 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
               <li key={e.id}>
                 <button onClick={() => setSheet({ open: true, editing: e })} className="flex w-full items-center justify-between gap-3 px-1 py-3 text-left">
                   <span className="flex min-w-0 items-center gap-2"><span className="tnum shrink-0">{labelDay(e.entry_date)}</span><Tag e={e} /><span className="truncate text-sm text-muted">{e.notes}</span></span>
-                  <span className={`tnum shrink-0 font-semibold ${isCredit(e.category) ? 'text-terracotta' : 'text-sage-deep'}`}>{fmtLong(e.duration_minutes)}</span>
+                  <span className={`tnum shrink-0 font-semibold ${catStyle(e.category).text}`}>{fmtLong(e.duration_minutes)}</span>
                 </button>
               </li>
             ))}

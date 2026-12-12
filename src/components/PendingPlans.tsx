@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Check, Pencil } from './icons'
 import { Confirm } from './Sheet'
 import { deleteEntry, updateEntry, type Entry } from '../data/entries'
-import { catLabel, isCredit } from '../lib/categories'
+import { catLabel, catStyle } from '../lib/categories'
 import { labelDay, todayKey } from '../lib/dates'
 import { fmtLong } from '../lib/time'
 import { friendlyError } from '../lib/errors'
@@ -45,19 +45,19 @@ export function PendingPlans({ plans, onEdit, onChanged }: { plans: Entry[]; onE
         <>
           <ul className="mt-2 divide-y divide-line">
             {plans.map(e => {
-              const credit = isCredit(e.category)
+              const st = catStyle(e.category)
               return (
                 <li key={e.id} className="py-2.5">
                   <div className="flex items-center justify-between gap-2 px-1">
                     <span className="min-w-0 truncate">
                       <span className="tnum">{e.entry_date === today ? '今天' : labelDay(e.entry_date)}</span>
-                      <span className={`ml-2 rounded px-1.5 text-xs ${credit ? 'bg-terracotta-soft text-terracotta' : 'bg-sage-soft text-sage-deep'}`}>{catLabel(e.category)}</span>
+                      <span className={`ml-2 rounded px-1.5 text-xs ${st.soft} ${st.text}`}>{catLabel(e.category)}</span>
                       {e.notes && <span className="ml-2 text-sm text-muted">{e.notes}</span>}
                     </span>
-                    <b className={`tnum shrink-0 ${credit ? 'text-terracotta' : 'text-sage-deep'}`}>{fmtLong(e.duration_minutes)}</b>
+                    <b className={`tnum shrink-0 ${st.text}`}>{fmtLong(e.duration_minutes)}</b>
                   </div>
                   <div className="mt-2 grid grid-cols-[2fr_1fr_1fr] gap-1.5">
-                    <button onClick={() => done(e)} disabled={!!busy} className={`flex h-10 items-center justify-center gap-1 rounded-lg text-sm font-bold text-white disabled:opacity-50 ${credit ? 'bg-terracotta' : 'bg-sage-deep'}`}><Check size={16} />完成</button>
+                    <button onClick={() => done(e)} disabled={!!busy} className={`flex h-10 items-center justify-center gap-1 rounded-lg text-sm font-bold text-white disabled:opacity-50 ${st.solid}`}><Check size={16} />完成</button>
                     <button onClick={() => onEdit(e)} disabled={!!busy} className="flex h-10 items-center justify-center gap-1 rounded-lg border border-line text-sm"><Pencil size={14} />改時間</button>
                     <button onClick={() => setRemove(e)} disabled={!!busy} className="h-10 rounded-lg border border-line text-sm text-muted">沒去</button>
                   </div>

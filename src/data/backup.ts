@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase'
+import { normalizeCategory } from '../lib/categories'
 
 const PAGE = 1000
 
@@ -65,7 +66,7 @@ export async function getBackupStatus(): Promise<{ last: string | null; since: s
   return { last: d?.last_backup_at ?? null, since: d?.created_at ?? null }
 }
 
-const CAT: Record<string, string> = { ministry: '傳道', bethel: '伯特利服務', other: '其他服務' }
+const CAT: Record<string, string> = { ministry: '傳道', bethel: '其他服務（折抵）', other: '其他服務（折抵）', leave: '休假' }
 export function entriesCsv(b: Backup): string {
   const esc = (v: string) => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v
   const rows = [['日期', '類別', '分鐘', '小時', '狀態', '備註']]
@@ -126,7 +127,7 @@ export async function planRestore(b: Backup): Promise<RestorePlan> {
 export async function applyRestore(p: RestorePlan, userId: string): Promise<void> {
   // 用目前登入者的權限寫入；user_id 由資料庫自動帶入
   for (let i = 0; i < p.entries.length; i += 500) {
-    const chunk = p.entries.slice(i, i + 500).map(({ id, entry_date, duration_minutes, notes, planned, category }) => ({ id, entry_date, duration_minutes, notes, planned, category }))
+    const chunk = p.entries.slice(i, i + 500).map(({ id, entry_date, duration_minutes, notes, planned, category }) => ({ id, entry_date, duration_minutes, notes, planned, category: normalizeCategory(category) }))
     const { error } = await supabase.from('ministry_entries').insert(chunk)
     if (error && error.code !== '23505') throw error
   }

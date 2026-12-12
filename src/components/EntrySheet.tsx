@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Sheet, Confirm } from './Sheet'
 import { DurationInput } from './DurationInput'
 import { CategoryPicker } from './CategoryPicker'
-import { isCredit, type Category } from '../lib/categories'
+import { isCredit, isLeave, type Category } from '../lib/categories'
 import { Trash2 } from './icons'
 import { todayKey } from '../lib/dates'
 import { createEntry, updateEntry, deleteEntry, type Entry } from '../data/entries'
@@ -72,6 +72,7 @@ export function EntrySheet({ open, date, editing, confirming, onClose, onSaved }
       <Sheet open={open} onClose={onClose} title={confirming ? '確認實際時間' : editing ? '編輯紀錄' : future ? '規劃時間' : '新增時間'}>
         <div className="mb-3"><CategoryPicker value={cat} onChange={setCat} /></div>
         {isCredit(cat) && <p className="-mt-1 mb-3 text-xs text-terracotta">折抵時數會分開統計，不會加進傳道時數。</p>}
+        {isLeave(cat) && <p className="-mt-1 mb-3 text-xs text-stone">休假不會算進傳道或折抵時數，只是記下來。</p>}
         <label className="mb-3 flex items-center justify-between gap-3">
           <span className="text-sm text-muted">日期</span>
           <input type="date" value={d} onChange={e => setD(e.target.value)}
@@ -79,7 +80,7 @@ export function EntrySheet({ open, date, editing, confirming, onClose, onSaved }
         </label>
         <DurationInput value={min} onChange={setMin} />
         <textarea value={notes} onChange={e => setNotes(e.target.value)} maxLength={500} rows={2}
-          placeholder={cat === 'ministry' ? '備註（選填），例如：上午挨家挨戶' : cat === 'bethel' ? '備註（選填），例如：翻譯部門' : '備註（選填），例如：建築工程、大會志工'}
+          placeholder={cat === 'ministry' ? '備註（選填），例如：上午挨家挨戶' : cat === 'other' ? '備註（選填），例如：伯特利、建築工程、大會志工' : '備註（選填），例如：出國、生病'}
           className="mt-3 w-full rounded-xl border border-line bg-white/60 p-3 placeholder:text-muted/70" />
         <label className={`mt-3 flex items-center gap-2.5 text-sm ${future ? 'text-muted' : ''}`}>
           <input type="checkbox" checked={isPlanned} disabled={future} onChange={e => setPlanned(e.target.checked)} className="h-5 w-5 accent-[#6F7761]" />
