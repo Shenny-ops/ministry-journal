@@ -186,7 +186,7 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
         </div>
         <div className="flex items-center gap-1">
           <button onClick={goToday} className="h-9 rounded-full border border-line px-3.5 text-sm font-medium text-sage-deep">今天</button>
-          <button onClick={onSettings} aria-label="設定" className="grid h-11 w-11 place-items-center text-caramel-light"><Settings size={22} /></button>
+          <button onClick={onSettings} data-tour="nav-settings" aria-label="設定" className="grid h-11 w-11 place-items-center text-caramel-light"><Settings size={22} /></button>
         </div>
       </header>
 
@@ -213,7 +213,7 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
       )}
 
       {/* 月曆 */}
-      <section className="mt-2">
+      <section className="mt-2" data-tour="calendar">
         <Calendar year={view.y} month0={view.m0} today={today} selected={selected}
           totals={totals} credit={creditTotals} planned={plannedTotals} plannedCredit={plannedCreditTotals} leave={leaveTotals} plannedLeave={plannedLeaveTotals}
           visitDays={new Set(visitMap.keys())} studyDays={new Set(studyMap.keys())} onSelect={selectDay} />
@@ -236,12 +236,14 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
 
         {isToday && (
           <div className="mt-3">
-            <div className="mb-3"><CategoryPicker value={quickCat} onChange={setQuickCat} /></div>
+            <div className="mb-3" data-tour="category"><CategoryPicker value={quickCat} onChange={setQuickCat} /></div>
+            <div data-tour="quick-add">
             <DurationInput value={quick} onChange={setQuick} />
             <button onClick={quickSave} disabled={!quick || quickBusy}
               className={`mt-3 h-12 w-full rounded-xl font-bold text-white disabled:opacity-40 ${catStyle(quickCat).solid}`}>
               {quick ? `記錄今天${quickCat === 'ministry' ? '' : catLabel(quickCat)} ${fmtLong(quick)}` : '選好時間後按這裡記錄'}
             </button>
+            </div>
             {isCredit(quickCat) && <p className="mt-2 text-center text-xs text-terracotta">折抵時數會分開統計，不會加進傳道時數</p>}
             {isLeave(quickCat) && <p className="mt-2 text-center text-xs text-stone">休假不會算進傳道或折抵時數</p>}
           </div>
@@ -330,14 +332,14 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
           <button onClick={() => setSheet({ open: true, editing: null })} className="mt-2 h-10 w-full text-sm text-sage-deep">加上備註再記錄</button>
         )}
         {selected >= today && (
-          <button onClick={() => setScheduling(true)} className="mt-2 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line text-sm text-caramel">
+          <button onClick={() => setScheduling(true)} data-tour="schedule" className="mt-2 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line text-sm text-caramel">
             <CalendarPlus size={16} />排續訪／聖經課程
           </button>
         )}
       </section>
 
       {/* 本月 */}
-      <section className="mt-6 px-1">
+      <section className="mt-6 px-1" data-tour="month">
         <div className="flex items-end justify-between">
           <div>
             <p className="text-xs font-medium tracking-wide text-caramel-light">本月傳道 This month</p>

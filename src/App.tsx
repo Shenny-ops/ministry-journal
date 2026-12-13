@@ -8,6 +8,7 @@ import { ReturnVisits } from './pages/ReturnVisits'
 import { Students } from './pages/Students'
 import { SettingsPage } from './pages/Settings'
 import { Login } from './pages/Login'
+import { WelcomeTour, hasSeenTour, type TourView } from './components/WelcomeTour'
 
 export function App() {
   const { session, ready } = useAuth()
@@ -16,11 +17,20 @@ export function App() {
   const [version, setVersion] = useState(0)
   const [contactId, setContactId] = useState<string | null>(null)
   const [studentId, setStudentId] = useState<string | null>(null)
+  const [tour, setTour] = useState(false)
   const bump = () => setVersion(v => v + 1)
 
   // 換帳號或登出時回到首頁、清掉畫面狀態，避免看到前一個帳號的資料
   const uid = session?.user.id
   useEffect(() => { setTab('home'); setSettings(false); setContactId(null); setStudentId(null); setVersion(v => v + 1) }, [uid])
+
+  // 第一次登入自動打開導覽；設定頁可以再看一次
+  useEffect(() => { if (uid && !hasSeenTour(uid)) setTour(true) }, [uid])
+  useEffect(() => {
+    const open = () => setTour(true)
+    window.addEventListener('mj:tour', open)
+    return () => window.removeEventListener('mj:tour', open)
+  }, [])
 
   if (!configured) return <p className="p-6 text-danger">尚未設定 Supabase 連線（.env）。</p>
   if (!ready) return <div className="min-h-dvh" />
@@ -37,6 +47,9 @@ export function App() {
         : tab === 'visits' ? <ReturnVisits version={version} bump={bump} openId={contactId} setOpenId={id => { setContactId(id); window.scrollTo(0, 0) }} onOpenStudent={openStudent} />
         : <Students version={version} bump={bump} openId={studentId} setOpenId={id => { setStudentId(id); window.scrollTo(0, 0) }} onOpenContact={openContact} />}
       <BottomNav tab={tab} onChange={go} />
+      <WelcomeTour open={tour} uid={session.user.id} view={settings ? 'settings' : tab}
+        navigate={(v: TourView) => { setContactId(null); setStudentId(null); if (v === 'settings') setSettings(true); else { setSettings(false); setTab(v) } }}
+        onClose={() => setTour(false)} />
     </div>
   )
 }

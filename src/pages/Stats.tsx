@@ -120,7 +120,7 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
       )}
 
       {/* 年度目標 */}
-      <section className="mt-6 rounded-2xl bg-card p-4">
+      <section className="mt-6 rounded-2xl bg-card p-4" data-tour="goal">
         <div className="flex items-center justify-between">
           <p className="font-bold">年度目標</p>
           {!editing && (
@@ -195,7 +195,7 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
         </p>
         {loading && <p className="mt-3 text-center text-sm text-muted">讀取中…</p>}
         <button onClick={() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); setReport({ y: d.getFullYear(), m0: d.getMonth() }) }}
-          className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-line font-medium text-sage-deep">
+          data-tour="report" className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-line font-medium text-sage-deep">
           <FileText size={18} /> 產生月報告
         </button>
         <p className="mt-1.5 text-center text-xs text-muted">點上面的月份，也可以看那個月的報告</p>

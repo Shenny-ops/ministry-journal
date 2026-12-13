@@ -48,3 +48,10 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* 操作導覽：亮的地方是洞，四周暗下來；不做持續動畫 */
+.tour-hole {
+  box-shadow: 0 0 0 9999px rgb(30 22 16 / 0.62);
+  outline: 2px solid rgb(255 255 255 / 0.95);
+}
+.tour-card-in { animation: fade-in .15s ease-out; }

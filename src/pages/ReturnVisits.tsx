@@ -112,7 +112,7 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
           <p className="text-[0.7rem] font-medium tracking-wide text-caramel-light">Return visits</p>
           <h1 className="text-xl font-bold text-caramel">續訪 <span className="tnum text-base font-medium text-muted">{contacts.filter(c => c.status === 'active' && !studentIds.has(c.id)).length} 位持續中</span></h1>
         </div>
-        <button onClick={() => setSheet({ open: true, editing: null })} className="flex h-10 items-center gap-1 rounded-full bg-sage-deep px-4 text-sm font-bold text-white"><Plus size={17} />新增</button>
+        <button onClick={() => setSheet({ open: true, editing: null })} data-tour="add-visit" className="flex h-10 items-center gap-1 rounded-full bg-sage-deep px-4 text-sm font-bold text-white"><Plus size={17} />新增</button>
       </header>
 
       {/* 搜尋 */}
@@ -139,7 +139,7 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
       )}
 
       {/* 排序 */}
-      <div className="-mx-4 mt-3 flex items-center gap-1 overflow-x-auto px-4 text-sm">
+      <div className="-mx-4 mt-3 flex items-center gap-1 overflow-x-auto px-4 text-sm" data-tour="visit-sort">
         <span className="mr-1 shrink-0 text-muted">排序</span>
         {([['next', '下次探訪'], ['interest', '感興趣'], ['near', '離我最近'], ['name', '姓名']] as [Sort, string][]).map(([k, l]) => (
           <button key={k} onClick={() => k === 'near' ? chooseNear() : setSort(k)}

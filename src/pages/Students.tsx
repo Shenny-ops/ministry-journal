@@ -58,7 +58,7 @@ export function Students({ version, bump, openId, setOpenId, onOpenContact }: Pr
           <p className="text-[0.7rem] font-medium tracking-wide text-caramel-light">Bible students</p>
           <h1 className="text-xl font-bold text-caramel">聖經學生 <span className="tnum text-base font-medium text-muted">{students.filter(s => s.status === 'active').length} 位進行中</span></h1>
         </div>
-        <button onClick={() => setSheet({ open: true, editing: null })} className="flex h-10 items-center gap-1 rounded-full bg-sage-deep px-4 text-sm font-bold text-white"><Plus size={17} />新增</button>
+        <button onClick={() => setSheet({ open: true, editing: null })} data-tour="add-student" className="flex h-10 items-center gap-1 rounded-full bg-sage-deep px-4 text-sm font-bold text-white"><Plus size={17} />新增</button>
       </header>
 
       <div className="relative mt-4">

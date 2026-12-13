@@ -36,7 +36,7 @@ export function PendingPlans({ plans, onEdit, onChanged }: { plans: Entry[]; onE
   }
 
   return (
-    <section className="mt-3 rounded-2xl border border-sage/50 bg-paper p-3">
+    <section className="mt-3 rounded-2xl border border-sage/50 bg-paper p-3" data-tour="pending">
       <button onClick={() => setOpen(o => !o)} aria-expanded={open} className="flex w-full items-center justify-between gap-3 px-1 text-left">
         <span className="min-w-0"><b className="block text-sage-deep">有 {plans.length} 筆規劃待確認</b><span className="block text-xs text-muted">日子到了，有去的話確認一下才會算進時數</span></span>
         <span className="shrink-0 text-sm text-muted">{open ? '收起' : '展開'}</span>

@@ -71,7 +71,7 @@ export function BackupSection({ userId, onRestored }: { userId: string; onRestor
   const lastText = last ? new Date(last).toLocaleDateString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' }) : '還沒有備份過'
 
   return (
-    <section className="mt-4 rounded-2xl bg-card p-4">
+    <section className="mt-4 rounded-2xl bg-card p-4" data-tour="backup">
       <div className="flex items-baseline justify-between">
         <p className="font-bold">資料備份</p>
         <p className="tnum text-xs text-muted">上次備份：{lastText}</p>
