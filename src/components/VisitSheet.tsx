@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Sheet, Confirm } from './Sheet'
-import { Field, OptionalDate, inputCls, areaCls } from './Field'
+import { Field, OptionalDate, inputCls } from './Field'
+import { VisitFields, emptyVisit, type VisitDraft } from './VisitFields'
 import { Trash2 } from './icons'
 import { createVisit, deleteVisit, updateContact, updateVisit, type Visit } from '../data/contacts'
 import { todayKey } from '../lib/dates'
@@ -13,10 +14,7 @@ export function VisitSheet({ open, contactId, currentNext, editing, onClose, onS
   const toast = useToast()
   const [id, setId] = useState('')
   const [date, setDate] = useState(todayKey())
-  const [discussion, setDiscussion] = useState('')
-  const [scripture, setScripture] = useState('')
-  const [reaction, setReaction] = useState('')
-  const [plan, setPlan] = useState('')
+  const [draft, setDraft] = useState<VisitDraft>(emptyVisit)
   const [next, setNext] = useState('')
   const [busy, setBusy] = useState(false)
   const [notHome, setNotHome] = useState(false)
@@ -25,15 +23,15 @@ export function VisitSheet({ open, contactId, currentNext, editing, onClose, onS
   useEffect(() => {
     if (!open) return
     setId(crypto.randomUUID())
-    setDate(editing?.visit_date ?? todayKey()); setDiscussion(editing?.discussion ?? ''); setScripture(editing?.scripture ?? '')
-    setReaction(editing?.reaction ?? ''); setPlan(editing?.follow_up_plan ?? ''); setNotHome(editing?.not_home ?? false)
+    setDate(editing?.visit_date ?? todayKey()); setDraft({ discussion: editing?.discussion ?? '', scripture: editing?.scripture ?? '', reaction: editing?.reaction ?? '', qualities: editing?.qualities ?? '', plan: editing?.follow_up_plan ?? '' })
+    setNotHome(editing?.not_home ?? false)
     setNext(editing ? (currentNext ?? '') : '')
   }, [open, editing, currentNext])
 
   async function save() {
     if (busy || !date || date > todayKey()) return
     setBusy(true)
-    const input = { visit_date: date, discussion: discussion.trim() || null, scripture: scripture.trim() || null, reaction: reaction.trim() || null, follow_up_plan: plan.trim() || null, not_home: notHome }
+    const input = { visit_date: date, discussion: draft.discussion.trim() || null, scripture: draft.scripture.trim() || null, reaction: draft.reaction.trim() || null, follow_up_plan: draft.plan.trim() || null, qualities: draft.qualities.trim() || null, not_home: notHome }
     try {
       if (editing) await updateVisit(editing.id, input)
       else await createVisit(id, contactId, input)
@@ -59,10 +57,7 @@ export function VisitSheet({ open, contactId, currentNext, editing, onClose, onS
             <input type="checkbox" checked={notHome} onChange={e => setNotHome(e.target.checked)} className="h-5 w-5 accent-[#8F8880]" />這次不在家
           </label>
           <Field label="探訪日期"><input type="date" value={date} max={todayKey()} onChange={e => setDate(e.target.value)} className={inputCls} /></Field>
-          <Field label="談了什麼"><textarea value={discussion} onChange={e => setDiscussion(e.target.value)} maxLength={2000} rows={2} placeholder="例如：談到家庭幸福的祕訣" className={areaCls} /></Field>
-          <Field label="分享的經文"><input value={scripture} onChange={e => setScripture(e.target.value)} maxLength={200} placeholder="例如：詩篇 37:29" className={inputCls} /></Field>
-          <Field label="對方的反應、感興趣的主題"><textarea value={reaction} onChange={e => setReaction(e.target.value)} maxLength={1000} rows={2} className={areaCls} /></Field>
-          <Field label="下次計畫"><textarea value={plan} onChange={e => setPlan(e.target.value)} maxLength={1000} rows={2} placeholder="例如：帶〈家庭幸福〉手冊" className={areaCls} /></Field>
+          <VisitFields value={draft} onChange={setDraft} />
           <Field as="div" label="下次預計探訪" hint="會更新到名單上"><OptionalDate value={next} onChange={setNext} label="下次預計探訪" /></Field>
         </div>
         <div className="mt-4 grid grid-cols-[1fr_2fr] gap-2">

@@ -65,6 +65,8 @@ select pg_temp.expect_ok('新增探訪紀錄', $q$insert into contact_visits (id
 select pg_temp.expect_ok('同一位可以有多次探訪', $q$insert into contact_visits (contact_id, visit_date) values ('cccccccc-0000-0000-0000-000000000001', current_date - 7)$q$);
 select pg_temp.expect_ok('記錄不在家', $q$insert into contact_visits (contact_id, visit_date, not_home, follow_up_plan) values ('cccccccc-0000-0000-0000-000000000001', current_date, true, '有留單張')$q$);
 select pg_temp.expect_rows('不在家也記在探訪紀錄裡', $q$select 1 from contact_visits where not_home$q$, 1);
+select pg_temp.expect_ok('記下美好特質', $q$update contact_visits set qualities = '謙虛、愛家人' where id = 'dddddddd-0000-0000-0000-000000000001'$q$);
+select pg_temp.expect_fail('美好特質超過 200 字被擋', $q$update contact_visits set qualities = repeat('好', 201) where id = 'dddddddd-0000-0000-0000-000000000001'$q$);
 select pg_temp.expect_fail('探訪日期不能是未來', $q$insert into contact_visits (contact_id, visit_date) values ('cccccccc-0000-0000-0000-000000000001', current_date + 10)$q$);
 select pg_temp.expect_fail('探訪紀錄不能改掛到別的對象', $q$update contact_visits set contact_id = gen_random_uuid() where id = 'dddddddd-0000-0000-0000-000000000001'$q$);
 

@@ -3,13 +3,15 @@ import { ChevronLeft, Plus, Pencil, Trash2, MapPin, Navigation, Phone, Search, L
 import { ContactSheet } from '../components/ContactSheet'
 import { VisitSheet } from '../components/VisitSheet'
 import { Confirm } from '../components/Sheet'
-import { deleteContact, geocodeContact, listContacts, listVisits, statusLabel, updateContact, STATUS, type Contact, type ContactStatus, type Visit } from '../data/contacts'
+import { deleteContact, geocodeContact, listContacts, splitQualities, listVisits, statusLabel, updateContact, STATUS, type Contact, type ContactStatus, type Visit } from '../data/contacts'
 import { distance, fmtDistance, getPosition, mapLinks, type LatLng } from '../lib/geo'
 import { allowGeocode, wait } from '../lib/geocode'
 import { fromKey, labelDay, todayKey } from '../lib/dates'
 import { friendlyError } from '../lib/errors'
 import { useToast } from '../components/Toast'
 import { Stars } from '../components/Stars'
+import { Qualities } from '../components/Qualities'
+import { PrepGuide } from '../components/PrepGuide'
 import { NotHomeSheet } from '../components/NotHomeSheet'
 import { DoorClosed } from '../components/icons'
 import { StudentSheet } from '../components/StudentSheet'
@@ -177,7 +179,7 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
             <li key={c.id} className="md:border-b md:border-line">
               <button onClick={() => setOpenId(c.id)} className="w-full py-3.5 text-left">
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="flex min-w-0 items-center gap-2"><b className="min-w-0 truncate text-[1.05rem]">{c.name}</b>{c.interest > 0 && <Stars value={c.interest} size={13} />}</span>
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><b className="min-w-0 truncate text-[1.05rem]">{c.name}</b>{c.interest > 0 && <Stars value={c.interest} size={13} />}<Qualities list={c.qualities} max={3} size="xs" /></span>
                   {sort === 'near' && Number.isFinite(d) ? <span className="tnum shrink-0 text-sm font-medium text-sage-deep">{c.geo_source === 'address' ? '約 ' : ''}{fmtDistance(d)}</span>
                     : studentIds.has(c.id) ? <span className="shrink-0 rounded bg-sage-soft px-1.5 text-xs text-sage-deep">聖經學生</span>
                     : c.status !== 'active' ? <span className="shrink-0 rounded bg-card px-1.5 text-xs text-muted">{statusLabel(c.status)}</span> : null}
@@ -279,9 +281,10 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
         <button onClick={onEdit} className="flex h-10 items-center gap-1 px-2 text-sm text-sage-deep"><Pencil size={15} />編輯</button>
       </header>
 
-      <div className="mt-1 flex items-center gap-2">
+      <div className="mt-1 flex flex-wrap items-center gap-2">
         <h1 className="text-2xl font-bold text-caramel">{c.name}</h1>
         <span className={`rounded px-2 py-0.5 text-xs ${c.status === 'active' ? 'bg-sage-soft text-sage-deep' : 'bg-card text-muted'}`}>{statusLabel(c.status)}</span>
+        <Qualities list={[...new Set(visits.flatMap(v => splitQualities(v.qualities)))]} />
       </div>
       {c.area && <p className="mt-0.5 text-sm text-caramel-light">{c.area}</p>}
       <div className="-ml-2 mt-1 flex items-center gap-1">
@@ -339,6 +342,8 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
         {c.notes && <div className="py-3"><p className="text-sm text-muted">備註</p><p className="mt-1 whitespace-pre-line">{c.notes}</p></div>}
       </section>
 
+      <PrepGuide />
+
       {/* 探訪紀錄 */}
       <section className="mt-5">
         <div className="flex items-center justify-between">
@@ -359,6 +364,7 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
                 {v.discussion && <p className="mt-1.5 whitespace-pre-line">{v.discussion}</p>}
                 {v.scripture && <p className="mt-1.5 text-sm"><span className="text-muted">經文　</span>{v.scripture}</p>}
                 {v.reaction && <p className="mt-1 text-sm"><span className="text-muted">反應　</span>{v.reaction}</p>}
+                {v.qualities && <p className="mt-1 text-sm"><span className="text-[#8A6A22]">特質　</span>{v.qualities}</p>}
                 {v.follow_up_plan && <p className="mt-1 text-sm"><span className="text-muted">{v.not_home ? '備註　' : '下次　'}</span>{v.follow_up_plan}</p>}
               </button>
             </li>

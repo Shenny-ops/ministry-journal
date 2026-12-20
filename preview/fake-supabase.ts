@@ -60,7 +60,7 @@ if (mode !== 'empty') {
   C('c5', '黃同學', '桃園市中壢區中大路 300 號', '中壢區', null, 'active', null, null, '大學生，用 LINE 聯絡')
   C('c6', '李媽媽', '桃園市桃園區民生路 15 號', '桃園區', null, 'paused', 24.9935, 121.3089, '最近比較忙，過年後再去')
   const V = (cid: string, d: number, discussion: string, scripture: string, reaction: string, plan: string) =>
-    db.contact_visits.push({ id: crypto.randomUUID(), contact_id: cid, visit_date: ago(d), discussion, scripture, reaction, follow_up_plan: plan, not_home: false, created_at: new Date(Date.now() - d * 864e5).toISOString() })
+    db.contact_visits.push({ id: crypto.randomUUID(), contact_id: cid, visit_date: ago(d), discussion, scripture, reaction, follow_up_plan: plan, not_home: false, qualities: ({ c1: '愛家人、熱情招待', c2: '喜歡追根究柢' } as Record<string, string>)[cid] ?? null, created_at: new Date(Date.now() - d * 864e5).toISOString() })
   V('c1', 6, '談到怎樣讓家庭更幸福', '以弗所書 5:33', '很認同，說先生最近工作壓力大', '帶〈家庭幸福〉手冊')
   V('c1', 20, '第一次見面，介紹網站', '詩篇 37:29', '願意下次再聊', '分享家庭的影片')
   V('c2', 10, '談到但以理書的預言', '但以理書 2:44', '問了很多問題', '準備一張預言時間表')

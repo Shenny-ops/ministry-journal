@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Sheet } from './Sheet'
 import { Field, OptionalDate, inputCls, areaCls } from './Field'
 import { Stars } from './Stars'
-import { createContact, updateContact, geocodeContact, STATUS, type Contact, type ContactStatus } from '../data/contacts'
+import { VisitFields, emptyVisit, type VisitDraft } from './VisitFields'
+import { createContact, createVisit, updateContact, geocodeContact, STATUS, type Contact, type ContactStatus } from '../data/contacts'
 import { parseArea, getPosition, type LatLng } from '../lib/geo'
 import { LocateFixed, Check } from './icons'
 import { geocodeAllowed, reverseGeocode } from '../lib/geocode'
@@ -23,6 +24,8 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
   const [first, setFirst] = useState('')
   const [next, setNext] = useState('')
   const [interest, setInterest] = useState(0)
+  const [visit, setVisit] = useState<VisitDraft>(emptyVisit)
+  const [visitId, setVisitId] = useState('')
   const [busy, setBusy] = useState(false)
   const [here, setHere] = useState<LatLng | null>(null)
   const [locating, setLocating] = useState(false)
@@ -33,7 +36,7 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
     setName(editing?.name ?? ''); setAddress(editing?.address ?? ''); setArea(editing?.area ?? '')
     setAreaTouched(!!editing?.area); setPhone(editing?.phone ?? ''); setNotes(editing?.notes ?? '')
     setStatus(editing?.status ?? 'active'); setFirst(editing?.first_contact_date ?? (editing ? '' : todayKey()))
-    setNext(editing?.next_visit_date ?? ''); setHere(null); setInterest(editing?.interest ?? 0)
+    setNext(editing?.next_visit_date ?? ''); setHere(null); setInterest(editing?.interest ?? 0); setVisit(emptyVisit); setVisitId(crypto.randomUUID())
   }, [open, editing])
 
   function onAddress(v: string) {
@@ -67,7 +70,16 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
       // 地址改了：原本用地址估算的位置要重算；GPS 記下的位置保留
       const gps = here ? { lat: here.lat, lng: here.lng, geo_source: 'gps' as const } : null
       if (editing) await updateContact(editing.id, gps ? { ...input, ...gps } : addrChanged && editing.geo_source === 'address' ? { ...input, lat: null, lng: null, geo_source: null } : input)
-      else await createContact(id, gps ? { ...input, ...gps } : input)
+      else {
+        await createContact(id, gps ? { ...input, ...gps } : input)
+        // 第一次拜訪的內容存成第一筆探訪紀錄
+        if (Object.values(visit).some(x => x.trim())) {
+          await createVisit(visitId, id, {
+            visit_date: first || todayKey(), discussion: visit.discussion.trim() || null, scripture: visit.scripture.trim() || null,
+            reaction: visit.reaction.trim() || null, follow_up_plan: visit.plan.trim() || null, qualities: visit.qualities.trim() || null,
+          })
+        }
+      }
       if (!gps && input.address && addrChanged && geocodeAllowed() && editing?.geo_source !== 'gps') {
         geocodeContact(editing?.id ?? id, input.address).then(ok => { if (ok) onSaved(editing?.id ?? id) }).catch(() => {})
       }
@@ -104,6 +116,12 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
             ))}
           </div>
         </Field>
+        {!editing && (
+          <div className="space-y-3 rounded-2xl border border-line p-3">
+            <p className="font-bold text-caramel">第一次拜訪的紀錄<span className="ml-2 text-xs font-normal text-muted">會存成第一筆探訪紀錄</span></p>
+            <VisitFields value={visit} onChange={setVisit} />
+          </div>
+        )}
         <Field label="備註"><textarea value={notes} onChange={e => setNotes(e.target.value)} maxLength={1000} rows={2} placeholder="例如：週六下午在家、喜歡談家庭" className={areaCls} /></Field>
       </div>
       <div className="mt-4 grid grid-cols-[1fr_2fr] gap-2">

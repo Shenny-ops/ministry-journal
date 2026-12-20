@@ -29,6 +29,8 @@ export interface Contact {
   last_visit_date?: string | null
   /** 最近一次探訪是不是不在家 */
   last_not_home?: boolean
+  /** 從探訪紀錄整理出來的美好特質（新的在前、不重複） */
+  qualities?: string[]
 }
 export interface Visit {
   id: string
@@ -40,26 +42,40 @@ export interface Visit {
   follow_up_plan: string | null
   /** 這次不在家 */
   not_home: boolean
+  /** 觀察到對方的美好特質 */
+  qualities: string | null
   created_at: string
 }
 
 const CCOLS = 'id, name, address, area, phone, notes, status, interest, first_contact_date, next_visit_date, lat, lng, geo_source, created_at'
-const VCOLS = 'id, contact_id, visit_date, discussion, scripture, reaction, follow_up_plan, not_home, created_at'
+const VCOLS = 'id, contact_id, visit_date, discussion, scripture, reaction, follow_up_plan, not_home, qualities, created_at'
+
+/** 美好特質可以用頓號、逗號、空白或換行分開 */
+export function splitQualities(s: string | null | undefined): string[] {
+  return (s ?? '').split(/[、，,；;\s\n]+/).map(x => x.trim()).filter(Boolean)
+}
 
 export type ContactInput = Pick<Contact, 'name' | 'address' | 'area' | 'phone' | 'notes' | 'status' | 'first_contact_date' | 'next_visit_date'> & { interest?: number }
-export type VisitInput = Pick<Visit, 'visit_date' | 'discussion' | 'scripture' | 'reaction' | 'follow_up_plan'> & { not_home?: boolean }
+export type VisitInput = Pick<Visit, 'visit_date' | 'discussion' | 'scripture' | 'reaction' | 'follow_up_plan'> & { not_home?: boolean; qualities?: string | null }
 
 /** 名單＋每個人的最後探訪日期 */
 export async function listContacts(): Promise<Contact[]> {
   const [c, v] = await Promise.all([
     supabase.from('contacts').select(CCOLS).order('name'),
-    supabase.from('contact_visits').select('contact_id, visit_date, not_home').order('visit_date', { ascending: false }).order('created_at', { ascending: false }),
+    supabase.from('contact_visits').select('contact_id, visit_date, not_home, qualities').order('visit_date', { ascending: false }).order('created_at', { ascending: false }),
   ])
   if (c.error) throw c.error
   if (v.error) throw v.error
   const last = new Map<string, { visit_date: string; not_home: boolean }>()
-  for (const r of (v.data ?? []) as { contact_id: string; visit_date: string; not_home: boolean }[]) if (!last.has(r.contact_id)) last.set(r.contact_id, r)
-  return ((c.data ?? []) as Contact[]).map(x => ({ ...x, last_visit_date: last.get(x.id)?.visit_date ?? null, last_not_home: last.get(x.id)?.not_home ?? false }))
+  const quals = new Map<string, string[]>()
+  for (const r of (v.data ?? []) as { contact_id: string; visit_date: string; not_home: boolean; qualities: string | null }[]) {
+    if (!last.has(r.contact_id)) last.set(r.contact_id, r)
+    if (r.qualities) quals.set(r.contact_id, [...(quals.get(r.contact_id) ?? []), ...splitQualities(r.qualities)])
+  }
+  return ((c.data ?? []) as Contact[]).map(x => ({
+    ...x, last_visit_date: last.get(x.id)?.visit_date ?? null, last_not_home: last.get(x.id)?.not_home ?? false,
+    qualities: [...new Set(quals.get(x.id) ?? [])],
+  }))
 }
 
 export async function listDueContacts(date: string): Promise<Contact[]> {
