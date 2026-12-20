@@ -23,12 +23,12 @@ const PREP: { title: string; items: [string, string][] }[] = [
 
 /** 續訪前準備：出發前看一下（展開狀態記在這台裝置） */
 export function PrepGuide() {
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem('mj.prep.open') !== '0' } catch { return true } })
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem('mj.prep.open') === '1' } catch { return false } })
   const toggle = () => setOpen(o => { try { localStorage.setItem('mj.prep.open', o ? '0' : '1') } catch { /* 忽略 */ } return !o })
   return (
-    <section className="mt-5 rounded-2xl border border-line bg-paper">
+    <section className="mt-4 rounded-2xl border border-line bg-card">
       <button onClick={toggle} aria-expanded={open} className="flex w-full items-center justify-between px-4 py-3 text-left">
-        <span><b className="text-caramel">續訪前準備</b><span className="ml-2 text-xs text-muted">出發前看一下</span></span>
+        <span><b className="text-caramel">續訪前準備</b><span className="ml-2 text-xs text-muted">{open ? "出發前看一下" : "點開看看"}</span></span>
         {open ? <ChevronUp size={18} className="text-muted" /> : <ChevronDown size={18} className="text-muted" />}
       </button>
       {open && (

@@ -117,6 +117,8 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
         <button onClick={() => setSheet({ open: true, editing: null })} data-tour="add-visit" className="flex h-10 items-center gap-1 rounded-full bg-sage-deep px-4 text-sm font-bold text-white"><Plus size={17} />新增</button>
       </header>
 
+      <PrepGuide />
+
       {/* 搜尋 */}
       <div className="relative mt-4">
         <Search size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
@@ -341,8 +343,6 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
         {c.first_contact_date && <div className="flex justify-between gap-3 py-3"><span className="text-muted">第一次拜訪</span><span className="tnum">{labelDay(c.first_contact_date)}</span></div>}
         {c.notes && <div className="py-3"><p className="text-sm text-muted">備註</p><p className="mt-1 whitespace-pre-line">{c.notes}</p></div>}
       </section>
-
-      <PrepGuide />
 
       {/* 探訪紀錄 */}
       <section className="mt-5">
