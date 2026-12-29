@@ -66,6 +66,11 @@ if (mode !== 'empty') {
   V('c2', 10, '談到但以理書的預言', '但以理書 2:44', '問了很多問題', '準備一張預言時間表')
   C('c7', '吳小姐', '桃園市桃園區中山路 50 號', '桃園區', null, 'active', 24.9890, 121.3120, null)
   C('c8', '劉太太', '桃園市中壢區新生路 20 號', '中壢區', null, 'active', null, null, null)
+  C('c9', '周先生', '桃園市桃園區三民路 66 號', '桃園區', null, 'active', null, null, null)
+  C('c10', '許小姐', '桃園市八德區和平路 12 號', '八德區', null, 'active', null, null, null)
+  C('c11', '蔡先生', '桃園市中壢區健行路 9 號', '中壢區', null, 'completed', null, null, null)
+  db.bible_students.push({ id: 's3', contact_id: 'c9', start_date: ago(200), study_material: '聖經課程教材', current_progress: '第 9 課', frequency: '每週一次', notes: null, status: 'paused', next_session_date: null, skip_dates: [], extra_dates: [], created_at: '' })
+  db.bible_students.push({ id: 's4', contact_id: 'c10', start_date: ago(300), study_material: '聖經課程教材', current_progress: '第 3 課', frequency: '不固定', notes: null, status: 'ended', next_session_date: null, skip_dates: [], extra_dates: [], created_at: '' })
   db.bible_students.push({ id: 's1', contact_id: 'c7', start_date: ago(90), study_material: '聖經課程教材', current_progress: '第 6 課', frequency: '每週一次', notes: '喜歡先讀經文再討論', status: 'active', next_session_date: ahead(2), skip_dates: [], extra_dates: [], created_at: '' })
   db.bible_students.push({ id: 's2', contact_id: 'c8', start_date: ago(40), study_material: '聖經課程教材', current_progress: '第 2 課', frequency: '每兩週一次', notes: null, status: 'active', next_session_date: ahead(0), skip_dates: [], extra_dates: [], created_at: '' })
   const S = (sid: string, d: number, progress: string, content: string, notes: string | null) =>

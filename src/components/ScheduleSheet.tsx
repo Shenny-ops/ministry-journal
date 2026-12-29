@@ -10,6 +10,12 @@ import { labelDay, todayKey } from '../lib/dates'
 import { friendlyError } from '../lib/errors'
 import { useToast } from './Toast'
 
+/** 名字下面的地址；沒填地址就顯示地區，都沒有就不顯示 */
+function Address({ address, area }: { address?: string | null; area?: string | null }) {
+  const text = address || area
+  return text ? <span className="block text-sm leading-snug break-words text-ink/75">{text}</span> : null
+}
+
 /** 在月曆某一天排聖經課程或續訪 */
 export function ScheduleSheet({ open, date, students, contacts, onClose, onSaved }: {
   open: boolean; date: string; students: Student[]; contacts: Contact[]; onClose: () => void; onSaved: () => void
@@ -20,8 +26,9 @@ export function ScheduleSheet({ open, date, students, contacts, onClose, onSaved
   const [busy, setBusy] = useState('')
   const [ask, setAsk] = useState<{ s: Student; near: string } | null>(null)
   const [move, setMove] = useState<{ s: Student; from: string } | null>(null)
+  // 只列進行中的：課程暫停／已結束的學生，續訪資料可能還是「持續中」，所以有學生資料的人一律不放進續訪這一欄
   const active = students.filter(s => s.status === 'active')
-  const studentContactIds = new Set(active.map(s => s.contact_id))
+  const studentContactIds = new Set(students.map(s => s.contact_id))
   const visits = contacts.filter(c => c.status === 'active' && !studentContactIds.has(c.id))
 
   /** 固定頻率的學生：找這天前後一週內原本排的課，問是多加一次還是改期 */
@@ -65,7 +72,7 @@ export function ScheduleSheet({ open, date, students, contacts, onClose, onSaved
           return (
             <li key={s.id}>
               <button disabled={already || !!busy} onClick={() => tapStudent(s)} className="flex w-full items-center justify-between gap-3 py-3 text-left disabled:opacity-60">
-                <span className="min-w-0"><b className="block truncate">{s.contact?.name}</b><span className="block truncate text-xs text-muted">{s.current_progress ?? ''}{s.frequency ? `・${s.frequency}` : ''}</span></span>
+                <span className="min-w-0"><b className="block truncate">{s.contact?.name}</b><Address address={s.contact?.address} area={s.contact?.area} /><span className="block truncate text-xs text-muted">{[s.current_progress, s.frequency].filter(Boolean).join('・')}</span></span>
                 {already ? <span className="flex shrink-0 items-center gap-1 text-sm text-terracotta"><Check size={15} />這天已排</span> : <span className="shrink-0 rounded-lg bg-terracotta-soft px-3 py-1.5 text-sm text-terracotta">{busy === s.id ? '排課中…' : '排這天'}</span>}
               </button>
             </li>
@@ -76,7 +83,7 @@ export function ScheduleSheet({ open, date, students, contacts, onClose, onSaved
           return (
             <li key={c.id}>
               <button disabled={already || !!busy} onClick={() => pickContact(c)} className="flex w-full items-center justify-between gap-3 py-3 text-left disabled:opacity-60">
-                <span className="min-w-0"><b className="block truncate">{c.name}</b><span className="block truncate text-xs text-muted">{c.area ? `${c.area}・` : ''}{c.next_visit_date ? `目前排在 ${labelDay(c.next_visit_date)}，會改到這天` : '還沒排下次'}</span></span>
+                <span className="min-w-0"><b className="block truncate">{c.name}</b><Address address={c.address} area={c.area} /><span className="block text-xs text-muted">{already ? '' : c.next_visit_date ? `目前排在 ${labelDay(c.next_visit_date)}，會改到這天` : '還沒排下次'}</span></span>
                 {already ? <span className="flex shrink-0 items-center gap-1 text-sm text-mustard"><Check size={15} />這天已排</span> : <span className="shrink-0 rounded-lg bg-[#F5ECD6] px-3 py-1.5 text-sm text-[#9A7524]">{busy === c.id ? '排入中…' : '排這天'}</span>}
               </button>
             </li>
