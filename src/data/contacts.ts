@@ -59,6 +59,12 @@ export type ContactInput = Pick<Contact, 'name' | 'address' | 'area' | 'phone' |
 export type VisitInput = Pick<Visit, 'visit_date' | 'discussion' | 'scripture' | 'reaction' | 'follow_up_plan'> & { not_home?: boolean; qualities?: string | null }
 
 /** 名單＋每個人的最後探訪日期 */
+/** 比對同名用：「林小姐（早餐店）」「林小姐 早餐店」都當作「林小姐」 */
+export function baseName(name: string): string {
+  const s = name.normalize('NFKC').toLowerCase().replace(/\([^)]*\)?/g, ' ').trim()
+  return /[\u3400-\u9fff]/.test(s) ? s.split(/[\s・·,、/_-]+/)[0] : s.replace(/\s+/g, ' ')
+}
+
 export async function listContacts(): Promise<Contact[]> {
   const [c, v] = await Promise.all([
     supabase.from('contacts').select(CCOLS).order('name'),
