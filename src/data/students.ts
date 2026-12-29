@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase'
-import { createContact, type ContactInput } from './contacts'
+import { createContact, updateContact, type Contact, type ContactInput, type ContactStatus } from './contacts'
 
 export type StudentStatus = 'active' | 'paused' | 'ended'
 export const STUDENT_STATUS: { id: StudentStatus; label: string }[] = [
@@ -24,7 +24,7 @@ export interface Student {
   /** 手動加排的上課日（時間不固定的學生） */
   extra_dates: string[] | null
   created_at: string
-  contact?: { name: string; area: string | null; address: string | null; phone: string | null }
+  contact?: { name: string; area: string | null; address: string | null; phone: string | null; status: ContactStatus }
   last_session_date?: string | null
 }
 export interface Session {
@@ -44,14 +44,58 @@ const XCOLS = 'id, student_id, session_date, material, content, progress, notes,
 export type StudentInput = Pick<Student, 'start_date' | 'study_material' | 'current_progress' | 'frequency' | 'notes' | 'status' | 'next_session_date'>
 export type SessionInput = Pick<Session, 'session_date' | 'material' | 'content' | 'progress' | 'notes'>
 
+/**
+ * 一個人只在一個地方管理：
+ * - 沒有學生資料 → 續訪
+ * - 有學生資料 → 聖經學生（不出現在續訪名單、續訪點點、排程的續訪欄）
+ * - 課程已結束、又按了「轉回續訪」（續訪狀態不是已結束）→ 回到續訪
+ */
+export function inVisitList(c: Pick<Contact, 'status'>, s: Pick<Student, 'status'> | null | undefined): boolean {
+  return !s || (s.status === 'ended' && c.status !== 'completed')
+}
+
+/** 課程狀態改變時，續訪狀態跟著一起改（先改續訪再改學生，中途斷線也不會重複出現在兩邊） */
+export async function syncVisitStatus(contactId: string, from: StudentStatus, to: StudentStatus): Promise<void> {
+  if (from === to) return
+  if (to === 'ended') await updateContact(contactId, { status: 'completed', next_visit_date: null })
+  else if (from === 'ended') await updateContact(contactId, { status: 'active', next_visit_date: null })
+}
+
+/** 轉回續訪：課程標成已結束，人回到續訪名單；課程紀錄都保留 */
+export async function moveBackToVisits(s: Pick<Student, 'id' | 'contact_id'>): Promise<void> {
+  await updateContact(s.contact_id, { status: 'active', next_visit_date: null })
+  await updateStudent(s.id, { status: 'ended', next_session_date: null })
+}
+
+/** 轉回續訪之後，又重新開始上課 */
+export async function resumeStudy(s: Pick<Student, 'id' | 'contact_id'>): Promise<void> {
+  await syncVisitStatus(s.contact_id, 'ended', 'active')
+  await updateStudent(s.id, { status: 'active' })
+}
+
+/**
+ * 舊資料整理：0.15.0 之前把課程設成已結束時，續訪不會跟著結束。
+ * 只處理那之前的資料（改過一次後 updated_at 就會更新，不會再動到），之後按「轉回續訪」的人不受影響。
+ */
+const SYNC_CUTOFF = '2026-12-29T17:53:00Z'
+export async function fixOldEndedStudents(): Promise<boolean> {
+  const { data, error } = await supabase.from('bible_students').select('contact_id').eq('status', 'ended').lt('updated_at', SYNC_CUTOFF)
+  if (error) throw error
+  const ids = ((data ?? []) as { contact_id: string }[]).map(r => r.contact_id)
+  if (!ids.length) return false
+  const r = await supabase.from('contacts').update({ status: 'completed' }).in('id', ids).in('status', ['active', 'paused']).lt('updated_at', SYNC_CUTOFF)
+  if (r.error) throw r.error
+  return true
+}
+
 export async function listStudents(): Promise<Student[]> {
   const [s, c, x] = await Promise.all([
     supabase.from('bible_students').select(SCOLS),
-    supabase.from('contacts').select('id, name, area, address, phone'),
+    supabase.from('contacts').select('id, name, area, address, phone, status'),
     supabase.from('study_sessions').select('student_id, session_date').order('session_date', { ascending: false }),
   ])
   for (const r of [s, c, x]) if (r.error) throw r.error
-  const contacts = new Map(((c.data ?? []) as { id: string; name: string; area: string | null; address: string | null; phone: string | null }[]).map(r => [r.id, r]))
+  const contacts = new Map(((c.data ?? []) as { id: string; name: string; area: string | null; address: string | null; phone: string | null; status: ContactStatus }[]).map(r => [r.id, r]))
   const last = new Map<string, string>()
   for (const r of (x.data ?? []) as { student_id: string; session_date: string }[]) if (!last.has(r.student_id)) last.set(r.student_id, r.session_date)
   return ((s.data ?? []) as Student[]).map(st => ({ ...st, contact: contacts.get(st.contact_id), last_session_date: last.get(st.id) ?? null }))

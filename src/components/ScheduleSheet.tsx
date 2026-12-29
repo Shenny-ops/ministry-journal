@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Sheet } from './Sheet'
 import { BookOpen, MapPin, Check } from './icons'
-import { setExtra, type Student } from '../data/students'
+import { inVisitList, setExtra, type Student } from '../data/students'
 import { updateContact, type Contact } from '../data/contacts'
 import { projectedDates, isRegular } from '../lib/schedule'
 import { RescheduleSheet } from './RescheduleSheet'
@@ -26,10 +26,10 @@ export function ScheduleSheet({ open, date, students, contacts, onClose, onSaved
   const [busy, setBusy] = useState('')
   const [ask, setAsk] = useState<{ s: Student; near: string } | null>(null)
   const [move, setMove] = useState<{ s: Student; from: string } | null>(null)
-  // 只列進行中的：課程暫停／已結束的學生，續訪資料可能還是「持續中」，所以有學生資料的人一律不放進續訪這一欄
+  // 只列進行中的；聖經學生不放進續訪這一欄，除非已經「轉回續訪」
   const active = students.filter(s => s.status === 'active')
-  const studentContactIds = new Set(students.map(s => s.contact_id))
-  const visits = contacts.filter(c => c.status === 'active' && !studentContactIds.has(c.id))
+  const byContact = new Map(students.map(s => [s.contact_id, s]))
+  const visits = contacts.filter(c => c.status === 'active' && inVisitList(c, byContact.get(c.id)))
 
   /** 固定頻率的學生：找這天前後一週內原本排的課，問是多加一次還是改期 */
   function nearRegular(s: Student): string | null {

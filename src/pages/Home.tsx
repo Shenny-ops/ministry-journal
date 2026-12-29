@@ -19,7 +19,7 @@ import { getReport } from '../data/reports'
 import { getBackupStatus } from '../data/backup'
 import { listContacts, type Contact } from '../data/contacts'
 import { MapPin, BookOpen } from '../components/icons'
-import { listStudents, setSkip, setExtra, type Student } from '../data/students'
+import { inVisitList, listStudents, setSkip, setExtra, type Student } from '../data/students'
 import { projectedDates } from '../lib/schedule'
 import { ReportSheet } from '../components/ReportSheet'
 import { FileText } from '../components/icons'
@@ -107,12 +107,12 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
 
   // 月曆點點：黃色＝預計續訪、陶色＝預計上課（固定頻率會自動往後排）
   const gridFrom = toKey(grid[0]), gridTo = toKey(grid[41])
-  const studentIds = useMemo(() => new Set(students.filter(s => s.status === 'active').map(s => s.contact_id)), [students])
+  const byContact = useMemo(() => new Map(students.map(s => [s.contact_id, s])), [students])
   const visitMap = useMemo(() => {
     const m = new Map<string, Contact[]>()
-    for (const c of contacts) if (c.status === 'active' && c.next_visit_date && !studentIds.has(c.id)) m.set(c.next_visit_date, [...(m.get(c.next_visit_date) ?? []), c])
+    for (const c of contacts) if (c.status === 'active' && c.next_visit_date && inVisitList(c, byContact.get(c.id))) m.set(c.next_visit_date, [...(m.get(c.next_visit_date) ?? []), c])
     return m
-  }, [contacts, studentIds])
+  }, [contacts, byContact])
   const studyMap = useMemo(() => {
     const m = new Map<string, Student[]>()
     for (const st of students) for (const k of projectedDates(st, gridFrom, gridTo, today)) m.set(k, [...(m.get(k) ?? []), st])

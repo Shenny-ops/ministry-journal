@@ -8,6 +8,7 @@ import { ReturnVisits } from './pages/ReturnVisits'
 import { Students } from './pages/Students'
 import { SettingsPage } from './pages/Settings'
 import { Login } from './pages/Login'
+import { fixOldEndedStudents } from './data/students'
 import { WelcomeTour, hasSeenTour, type TourView } from './components/WelcomeTour'
 
 export function App() {
@@ -23,6 +24,9 @@ export function App() {
   // 換帳號或登出時回到首頁、清掉畫面狀態，避免看到前一個帳號的資料
   const uid = session?.user.id
   useEffect(() => { setTab('home'); setSettings(false); setContactId(null); setStudentId(null); setVersion(v => v + 1) }, [uid])
+
+  // 舊資料整理：以前課程結束、續訪沒跟著結束的人（整理完就不會再動到）
+  useEffect(() => { if (uid) fixOldEndedStudents().then(changed => { if (changed) setVersion(v => v + 1) }).catch(() => {}) }, [uid])
 
   // 第一次登入自動打開導覽；設定頁可以再看一次
   useEffect(() => { if (uid && !hasSeenTour(uid)) setTour(true) }, [uid])

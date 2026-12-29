@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Plus, Pencil, Trash2, Search, BookOpen, MapP
 import { StudentSheet } from '../components/StudentSheet'
 import { SessionSheet } from '../components/SessionSheet'
 import { Confirm } from '../components/Sheet'
-import { deleteStudent, setSkip, setExtra, updateStudent, listSessions, listStudents, studentStatusLabel, STUDENT_STATUS, type Session, type Student, type StudentStatus } from '../data/students'
+import { inVisitList, moveBackToVisits, deleteStudent, setSkip, setExtra, updateStudent, listSessions, listStudents, studentStatusLabel, STUDENT_STATUS, type Session, type Student, type StudentStatus } from '../data/students'
 import { fromKey, labelDay, todayKey } from '../lib/dates'
 import { friendlyError } from '../lib/errors'
 import { useToast } from '../components/Toast'
@@ -81,13 +81,13 @@ export function Students({ version, bump, openId, setOpenId, onOpenContact }: Pr
               <button onClick={() => setOpenId(s.id)} className="w-full py-3.5 text-left">
                 <div className="flex items-baseline justify-between gap-3">
                   <b className="min-w-0 truncate text-[1.05rem]">{s.contact?.name ?? '（未命名）'}</b>
-                  {s.status !== 'active' && <span className="shrink-0 rounded bg-card px-1.5 text-xs text-muted">{studentStatusLabel(s.status)}</span>}
+                  {s.status !== 'active' && <span className="shrink-0 rounded bg-card px-1.5 text-xs text-muted">{s.contact && inVisitList(s.contact, s) ? '已轉回續訪' : studentStatusLabel(s.status)}</span>}
                 </div>
                 {(s.study_material || s.current_progress) && (
                   <p className="mt-0.5 truncate text-sm text-muted">{s.study_material}{s.study_material && s.current_progress && '・'}<span className="text-caramel-light">{s.current_progress}</span></p>
                 )}
                 <div className="tnum mt-1 flex justify-between gap-2 text-sm">
-                  <span className={n.tone}>下次 {n.text}</span>
+                  {s.status !== 'ended' && <span className={n.tone}>下次 {n.text}</span>}
                   {s.last_session_date && <span className="shrink-0 text-muted">上次 {labelDay(s.last_session_date)}</span>}
                 </div>
               </button>
@@ -144,8 +144,17 @@ function Detail({ student: s, onBack, bump, onOpenContact }: { student: Student;
     } catch (e) { toast(friendlyError(e), 'error') }
   }
 
+  // 已經轉回續訪（課程已結束，但人在續訪名單裡）
+  const back = !!s.contact && inVisitList(s.contact, s)
+  const [confirmBack, setConfirmBack] = useState(false)
+  async function toVisits() {
+    setConfirmBack(false)
+    try { await moveBackToVisits(s); toast(`${s.contact?.name} 已轉回續訪`); bump(); onOpenContact(s.contact_id) }
+    catch (e) { toast(friendlyError(e), 'error') }
+  }
+
   async function remove() {
-    try { await deleteStudent(s.id); toast('已刪除學生資料，續訪資料仍保留'); setConfirm(false); onBack(); bump() }
+    try { await deleteStudent(s.id); toast('已刪除學生資料，姓名、地址和探訪紀錄仍在續訪'); setConfirm(false); onBack(); bump() }
     catch (e) { toast(friendlyError(e), 'error') }
   }
 
@@ -160,22 +169,28 @@ function Detail({ student: s, onBack, bump, onOpenContact }: { student: Student;
       </header>
       <div className="mt-1 flex items-center gap-2">
         <h1 className="text-2xl font-bold text-caramel">{s.contact?.name}</h1>
-        <span className={`rounded px-2 py-0.5 text-xs ${s.status === 'active' ? 'bg-sage-soft text-sage-deep' : 'bg-card text-muted'}`}>{studentStatusLabel(s.status)}</span>
+        <span className={`rounded px-2 py-0.5 text-xs ${s.status === 'active' ? 'bg-sage-soft text-sage-deep' : 'bg-card text-muted'}`}>{back ? '已結束・已轉回續訪' : studentStatusLabel(s.status)}</span>
       </div>
 
       <button onClick={() => onOpenContact(s.contact_id)} className="mt-3 flex w-full items-center gap-2 rounded-xl border border-line px-4 py-3 text-left text-sm">
         <MapPin size={17} className="shrink-0 text-caramel-light" />
         <span className="min-w-0 flex-1 truncate">{s.contact?.address || '地址、電話與探訪紀錄'}</span>
-        <span className="shrink-0 text-sage-deep">續訪資料</span><ChevronRight size={16} className="shrink-0 text-sage-deep" />
+        <span className="shrink-0 text-sage-deep">{back ? '目前在續訪' : '基本資料'}</span><ChevronRight size={16} className="shrink-0 text-sage-deep" />
       </button>
 
+      {s.status !== 'active' && !back && (
+        <button onClick={() => setConfirmBack(true)} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-mustard text-sm font-medium text-[#8A6A22]">
+          <MapPin size={16} />轉回續訪，繼續拜訪他
+        </button>
+      )}
+
       <section className="mt-3 divide-y divide-line">
-        <div className="flex items-center justify-between gap-3 py-3"><span className="text-muted">下次上課</span>
+        {s.status !== 'ended' && <div className="flex items-center justify-between gap-3 py-3"><span className="text-muted">下次上課</span>
           <span className="flex items-center gap-2">
             <span className="text-right"><span className={`tnum ${n.tone}`}>{n.text}</span>{exp && exp !== s.next_session_date && isRegular(s.frequency) && <span className="block text-xs text-muted">依{s.frequency}自動排</span>}</span>
             {s.next_session_date && <button onClick={clearNext} className="h-8 shrink-0 rounded-lg border border-line px-2 text-xs text-muted">清除</button>}
           </span>
-        </div>
+        </div>}
         <Row label="目前進度" value={s.current_progress} />
         <Row label="教材" value={s.study_material} />
         <Row label="上課頻率" value={s.frequency} />
@@ -227,13 +242,17 @@ function Detail({ student: s, onBack, bump, onOpenContact }: { student: Student;
         {sessions.length === 0 && <p className="mt-3 text-center text-sm text-muted">還沒有課程紀錄</p>}
       </section>
 
-      <button onClick={() => setConfirm(true)} className="mx-auto mt-8 flex h-11 items-center gap-1.5 px-3 text-sm text-danger"><Trash2 size={16} />刪除學生資料</button>
+      {s.status === 'active' && (
+        <button onClick={() => setConfirmBack(true)} className="mx-auto mt-8 flex h-11 items-center gap-1.5 px-3 text-sm text-[#8A6A22]"><MapPin size={16} />結束課程，轉回續訪</button>
+      )}
+      <button onClick={() => setConfirm(true)} className={`mx-auto flex h-11 items-center gap-1.5 px-3 text-sm text-danger ${s.status === 'active' ? 'mt-1' : 'mt-8'}`}><Trash2 size={16} />刪除學生資料</button>
 
       <RescheduleSheet student={moving ? { ...s, skip_dates: skips, extra_dates: extras } : null} from={moving ?? today} onClose={() => setMoving(null)} onSaved={() => bump()} />
       <SessionSheet open={ssheet.open} student={s} editing={ssheet.editing} onClose={() => setSsheet({ open: false, editing: null })} onSaved={refresh} />
       <StudentSheet open={edit} fromContact={null} editing={s} onClose={() => setEdit(false)} onSaved={() => bump()} />
+      <Confirm open={confirmBack} text={`要把「${s.contact?.name}」轉回續訪嗎？\n${s.status === 'ended' ? '' : '課程會標成「已結束」，'}他會回到續訪名單；${sessions.length ? `${sessions.length} 次課程紀錄` : '學生資料'}都會保留。`} okLabel="轉回續訪" tone="ok" onOk={toVisits} onCancel={() => setConfirmBack(false)} />
       <Confirm open={confirm}
-        text={`確定要刪除 ${s.contact?.name} 的學生資料嗎？${sessions.length ? `${sessions.length} 筆課程紀錄會一起刪除。` : ''}\n\n續訪資料和探訪紀錄會保留。如果只是停止上課，可以改成「已結束」。`}
+        text={`確定要刪除 ${s.contact?.name} 的學生資料嗎？${sessions.length ? `${sessions.length} 筆課程紀錄會一起刪除。` : ''}\n\n姓名、地址和探訪紀錄會保留在續訪。如果只是停止上課，可以改成「已結束」。`}
         okLabel="刪除" onOk={remove} onCancel={() => setConfirm(false)} />
     </div>
   )

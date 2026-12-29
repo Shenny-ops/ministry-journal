@@ -8,9 +8,9 @@ import { todayKey } from '../lib/dates'
 import { friendlyError } from '../lib/errors'
 import { useToast } from './Toast'
 
-interface Props { open: boolean; contactId: string; currentNext: string | null; editing: Visit | null; onClose: () => void; onSaved: () => void }
+interface Props { open: boolean; contactId: string; currentNext: string | null; /** 由「聖經學生」管理，不排下次探訪 */ managed?: boolean; editing: Visit | null; onClose: () => void; onSaved: () => void }
 
-export function VisitSheet({ open, contactId, currentNext, editing, onClose, onSaved }: Props) {
+export function VisitSheet({ open, contactId, currentNext, managed = false, editing, onClose, onSaved }: Props) {
   const toast = useToast()
   const [id, setId] = useState('')
   const [date, setDate] = useState(todayKey())
@@ -36,7 +36,8 @@ export function VisitSheet({ open, contactId, currentNext, editing, onClose, onS
       if (editing) await updateVisit(editing.id, input)
       else await createVisit(id, contactId, input)
       // 下次探訪日期存在續訪對象上；新增探訪且沒填下次日期時，清掉已經過去的舊日期
-      if (next) await updateContact(contactId, { next_visit_date: next })
+      if (managed) { /* 聖經學生的下次日期在學生頁設定 */ }
+      else if (next) await updateContact(contactId, { next_visit_date: next })
       else if (!editing && currentNext && currentNext <= date) await updateContact(contactId, { next_visit_date: null })
       toast(editing ? '已更新' : '已記錄這次探訪')
       onSaved(); onClose()
@@ -58,7 +59,7 @@ export function VisitSheet({ open, contactId, currentNext, editing, onClose, onS
           </label>
           <Field label="探訪日期"><input type="date" value={date} max={todayKey()} onChange={e => setDate(e.target.value)} className={inputCls} /></Field>
           <VisitFields value={draft} onChange={setDraft} />
-          <Field as="div" label="下次預計探訪" hint="會更新到名單上"><OptionalDate value={next} onChange={setNext} label="下次預計探訪" /></Field>
+          {!managed && <Field as="div" label="下次預計探訪" hint="會更新到名單上"><OptionalDate value={next} onChange={setNext} label="下次預計探訪" /></Field>}
         </div>
         <div className="mt-4 grid grid-cols-[1fr_2fr] gap-2">
           <button onClick={onClose} className="h-12 rounded-xl bg-card font-medium">取消</button>

@@ -54,7 +54,7 @@ function buildSteps(standalone: boolean, isIOS: boolean): Step[] {
     { view: 'visits', target: '[data-tour="add-visit"]', title: '新增續訪', body: '在對方家門口新增最方便：按「記下這裡的位置」會存 GPS，地址空著還會幫你帶入路名。可以用五顆星標記興趣程度。', example: '王太太・桃園區中正路 100 號・★★★★' },
     { view: 'visits', target: '[data-tour="visit-sort"]', title: '排序和附近的人', body: '「下次探訪」看誰該去了；「感興趣」星星多的排前面；「離我最近」依你現在的位置排出附近的續訪。' },
     { view: 'students', target: '[data-tour="nav-students"]', title: '聖經學生', body: '學生的進度、每次課程紀錄、接下來的上課日。固定頻率會自動排課，可以請假或改期（只改這次，或之後都改）。' },
-    { view: 'students', target: '[data-tour="add-student"]', title: '新增學生', body: '如果這位原本在續訪名單裡，到他的續訪頁按「轉成聖經學生」，之前的探訪紀錄都會保留，不會重複建立。' },
+    { view: 'students', target: '[data-tour="add-student"]', title: '新增學生', body: '如果這位原本在續訪名單裡，到他的續訪頁按「轉成聖經學生」，之後就只在這裡管理，探訪紀錄都會保留。課程結束後還想繼續拜訪，可以按「轉回續訪」。' },
     { view: 'stats', target: '[data-tour="nav-stats"]', title: '統計', body: '傳道年度（9/1 到隔年 8/31）的累計時數和每月長條圖，過去的年度按左箭頭就能看。' },
     { view: 'stats', target: '[data-tour="goal"]', title: '年度目標', body: '想要的話可以填一個目標時數，會算出還差多少、之後每月平均要幾小時。可以選擇要不要算入折抵。', example: '目標 600 小時' },
     { view: 'stats', target: '[data-tour="report"]', title: '每月報告', body: '每月 1 日首頁也會提醒。報告有名字、月份、時間、聖經學生（依上課紀錄自動帶入）、備註（折抵和休假），按「複製報告」就能貼到 LINE。' },

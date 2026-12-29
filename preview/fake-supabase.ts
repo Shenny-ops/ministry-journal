@@ -52,7 +52,7 @@ try {
 
 if (mode !== 'empty') {
   const C = (id: string, name: string, address: string, area: string, next: string | null, status: string, lat: number | null, lng: number | null, notes: string | null, phone: string | null = null) =>
-    db.contacts.push({ id, name, address, area, phone, notes, status, interest: ({ c1: 4, c2: 5, c3: 2, c4: 1 } as Record<string, number>)[id] ?? 0, first_contact_date: ago(120), next_visit_date: next, lat, lng, geo_source: lat != null ? 'gps' : null, created_at: new Date().toISOString() })
+    db.contacts.push({ updated_at: '2026-12-01T00:00:00Z', id, name, address, area, phone, notes, status, interest: ({ c1: 4, c2: 5, c3: 2, c4: 1 } as Record<string, number>)[id] ?? 0, first_contact_date: ago(120), next_visit_date: next, lat, lng, geo_source: lat != null ? 'gps' : null, created_at: new Date().toISOString() })
   C('c1', '王太太', '桃園市桃園區中正路 100 號 3 樓', '桃園區', ahead(0), 'active', 24.9921, 121.3110, '喜歡談家庭，週六下午在家')
   C('c2', '陳先生', '桃園市中壢區環北路 50 號', '中壢區', ahead(3), 'active', null, null, '對預言有興趣', '0912-345-678')
   C('c3', '林小姐（早餐店）', '桃園市八德區介壽路 200 號', '八德區', ago(2), 'active', null, null, '早上 9 點後比較有空')
@@ -70,7 +70,7 @@ if (mode !== 'empty') {
   C('c10', '許小姐', '桃園市八德區和平路 12 號', '八德區', null, 'active', null, null, null)
   C('c11', '蔡先生', '桃園市中壢區健行路 9 號', '中壢區', null, 'completed', null, null, null)
   db.bible_students.push({ id: 's3', contact_id: 'c9', start_date: ago(200), study_material: '聖經課程教材', current_progress: '第 9 課', frequency: '每週一次', notes: null, status: 'paused', next_session_date: null, skip_dates: [], extra_dates: [], created_at: '' })
-  db.bible_students.push({ id: 's4', contact_id: 'c10', start_date: ago(300), study_material: '聖經課程教材', current_progress: '第 3 課', frequency: '不固定', notes: null, status: 'ended', next_session_date: null, skip_dates: [], extra_dates: [], created_at: '' })
+  db.bible_students.push({ updated_at: '2026-12-01T00:00:00Z', id: 's4', contact_id: 'c10', start_date: ago(300), study_material: '聖經課程教材', current_progress: '第 3 課', frequency: '不固定', notes: null, status: 'ended', next_session_date: null, skip_dates: [], extra_dates: [], created_at: '' })
   db.bible_students.push({ id: 's1', contact_id: 'c7', start_date: ago(90), study_material: '聖經課程教材', current_progress: '第 6 課', frequency: '每週一次', notes: '喜歡先讀經文再討論', status: 'active', next_session_date: ahead(2), skip_dates: [], extra_dates: [], created_at: '' })
   db.bible_students.push({ id: 's2', contact_id: 'c8', start_date: ago(40), study_material: '聖經課程教材', current_progress: '第 2 課', frequency: '每兩週一次', notes: null, status: 'active', next_session_date: ahead(0), skip_dates: [], extra_dates: [], created_at: '' })
   const S = (sid: string, d: number, progress: string, content: string, notes: string | null) =>
@@ -99,6 +99,8 @@ class Q implements PromiseLike<any> {
   update(p: any) { this.op = 'update'; this.payload = p; return this }
   delete() { this.op = 'delete'; return this }
   eq(c: string, v: any) { this.filters.push(r => r[c] === v); return this }
+  in(c: string, v: any[]) { this.filters.push(r => v.includes(r[c])); return this }
+  lt(c: string, v: any) { this.filters.push(r => r[c] < v); return this }
   gte(c: string, v: any) { this.filters.push(r => r[c] >= v); return this }
   lte(c: string, v: any) { this.filters.push(r => r[c] <= v); return this }
   order(c: string, o?: { ascending?: boolean }) { this.orders.push([c, o?.ascending !== false]); return this }
@@ -114,7 +116,7 @@ class Q implements PromiseLike<any> {
         if (p.id && rows.some(r => r.id === p.id)) return { data: null, error: { code: '23505', message: 'duplicate' } }
         if (this.table === 'ministry_entries' && !(p.duration_minutes > 0)) return { data: null, error: { code: '23514', message: 'check' } }
       }
-      list.forEach(p => rows.push({ ...p, created_at: new Date().toISOString() })); return { data: null, error: null }
+      list.forEach(p => rows.push({ ...p, created_at: new Date().toISOString(), updated_at: new Date().toISOString() })); return { data: null, error: null }
     }
     if (this.op === 'upsert') {
       const ex = rows.find(r => this.keys.every(k => r[k] === this.payload[k]))
@@ -122,7 +124,7 @@ class Q implements PromiseLike<any> {
       return { data: null, error: null }
     }
     const hit = rows.filter(r => this.filters.every(f => f(r)))
-    if (this.op === 'update') { hit.forEach(r => Object.assign(r, this.payload)); return { data: null, error: null } }
+    if (this.op === 'update') { hit.forEach(r => Object.assign(r, this.payload, { updated_at: new Date().toISOString() })); return { data: null, error: null } }
     if (this.op === 'delete') { db[this.table] = rows.filter(r => !hit.includes(r)); return { data: null, error: null } }
     const sorted = [...hit].sort((a, b) => { for (const [c, asc] of this.orders) { if (a[c] < b[c]) return asc ? -1 : 1; if (a[c] > b[c]) return asc ? 1 : -1 } return 0 })
     const out = sorted.slice(this.off, this.off + this.lim).map(r => ({ ...r }))

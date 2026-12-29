@@ -11,7 +11,8 @@ import { todayKey } from '../lib/dates'
 import { friendlyError } from '../lib/errors'
 import { useToast } from './Toast'
 
-export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolean; editing: Contact | null; onClose: () => void; onSaved: (id: string) => void }) {
+/** managed：這位由「聖經學生」管理，狀態和下次探訪不在這裡設定 */
+export function ContactSheet({ open, editing, managed = false, onClose, onSaved }: { open: boolean; editing: Contact | null; managed?: boolean; onClose: () => void; onSaved: (id: string) => void }) {
   const toast = useToast()
   const [id, setId] = useState('')
   const [name, setName] = useState('')
@@ -90,7 +91,7 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title={editing ? '編輯續訪對象' : '新增續訪'}>
+    <Sheet open={open} onClose={onClose} title={managed ? '編輯基本資料' : editing ? '編輯續訪對象' : '新增續訪'}>
       <div className="space-y-3">
         <Field label="姓名或稱呼"><input value={name} onChange={e => setName(e.target.value)} maxLength={60} placeholder="例如：王太太、早餐店老闆" className={inputCls} /></Field>
         <Field label="地址"><input value={address} onChange={e => onAddress(e.target.value)} maxLength={200} placeholder="例如：桃園市中壢區環北路 50 號" className={inputCls} /></Field>
@@ -103,19 +104,21 @@ export function ContactSheet({ open, editing, onClose, onSaved }: { open: boolea
         </Field>
         <Field label="電話或聯絡方式（選填）"><input value={phone} onChange={e => setPhone(e.target.value)} maxLength={60} inputMode="tel" className={inputCls} /></Field>
         <Field as="div" label="第一次拜訪"><OptionalDate value={first} max={todayKey()} onChange={setFirst} label="第一次拜訪" /></Field>
-        <Field as="div" label="下次預計探訪" hint={next ? '' : '沒有要排可以空著'}><OptionalDate value={next} onChange={setNext} label="下次預計探訪" /></Field>
+        {!managed && <Field as="div" label="下次預計探訪" hint={next ? '' : '沒有要排可以空著'}><OptionalDate value={next} onChange={setNext} label="下次預計探訪" /></Field>}
         <div>
           <span className="mb-1 flex items-baseline justify-between text-sm text-muted">興趣程度<span className="text-xs">再點同一顆星可以清除</span></span>
           <div className="-ml-2"><Stars value={interest} onChange={setInterest} /></div>
         </div>
-        <Field label="狀態">
+        {managed ? (
+          <p className="rounded-xl bg-card p-3 text-sm text-muted">這位在「聖經學生」管理，課程狀態和下次上課請到學生頁設定。</p>
+        ) : <Field as="div" label="狀態">
           <div className="grid grid-cols-3 gap-1 rounded-xl bg-card p-1">
             {STATUS.map(s => (
               <button type="button" key={s.id} onClick={() => setStatus(s.id)}
                 className={`h-10 rounded-lg text-sm font-medium ${status === s.id ? 'bg-sage-deep text-white' : 'text-muted'}`}>{s.label}</button>
             ))}
           </div>
-        </Field>
+        </Field>}
         {!editing && (
           <div className="space-y-3 rounded-2xl border border-line p-3">
             <p className="font-bold text-caramel">第一次拜訪的紀錄<span className="ml-2 text-xs font-normal text-muted">會存成第一筆探訪紀錄</span></p>

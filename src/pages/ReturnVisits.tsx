@@ -15,7 +15,7 @@ import { PrepGuide } from '../components/PrepGuide'
 import { NotHomeSheet } from '../components/NotHomeSheet'
 import { DoorClosed } from '../components/icons'
 import { StudentSheet } from '../components/StudentSheet'
-import { getStudentByContact, listStudents, type Student } from '../data/students'
+import { getStudentByContact, inVisitList, listStudents, resumeStudy, studentStatusLabel, type Student } from '../data/students'
 import { BookOpen } from '../components/icons'
 
 type Sort = 'next' | 'interest' | 'near' | 'name'
@@ -39,7 +39,7 @@ function nextLabel(k: string | null, today: string): { text: string; tone: strin
 export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }: { version: number; bump: () => void; openId: string | null; setOpenId: (id: string | null) => void; onOpenStudent: (id: string) => void }) {
   const toast = useToast()
   const today = todayKey()
-  const [contacts, setContacts] = useState<Contact[]>([])
+  const [everyone, setEveryone] = useState<Contact[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [q, setQ] = useState('')
@@ -49,21 +49,26 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
   const [here, setHere] = useState<LatLng | null>(null)
   const [locating, setLocating] = useState(false)
   const [sheet, setSheet] = useState<{ open: boolean; editing: Contact | null }>({ open: false, editing: null })
-  const [studentIds, setStudentIds] = useState<Set<string>>(new Set())
+  const [students, setStudents] = useState<Student[]>([])
 
   useEffect(() => {
     setLoading(true)
-    listContacts().then(c => { setContacts(c); setError(null) }).catch(e => setError(friendlyError(e))).finally(() => setLoading(false))
-    listStudents().then(st => setStudentIds(new Set(st.filter(x => x.status === 'active').map(x => x.contact_id)))).catch(() => {})
+    Promise.all([listContacts(), listStudents()])
+      .then(([c, st]) => { setEveryone(c); setStudents(st); setError(null) })
+      .catch(e => setError(friendlyError(e))).finally(() => setLoading(false))
   }, [version])
-  // 已經轉成聖經學生（進行中）的人，預設不在續訪名單裡，改到「聖經學生」管理
-  const visible = (c: Contact) => status === 'all' || (c.status === status && !studentIds.has(c.id))
+  // 轉成聖經學生的人不在續訪名單裡，只在「聖經學生」管理（按「轉回續訪」才會回來）
+  const contacts = useMemo(() => {
+    const by = new Map(students.map(s => [s.contact_id, s]))
+    return everyone.filter(c => inVisitList(c, by.get(c.id)))
+  }, [everyone, students])
+  const visible = (c: Contact) => status === 'all' || c.status === status
 
   const areas = useMemo(() => {
     const m = new Map<string, number>()
     for (const c of contacts) if (c.area && visible(c)) m.set(c.area, (m.get(c.area) ?? 0) + 1)
     return [...m.entries()].sort((a, b) => b[1] - a[1])
-  }, [contacts, status, studentIds])
+  }, [contacts, status])
 
   const list = useMemo(() => {
     const kw = q.trim().toLowerCase()
@@ -76,7 +81,7 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
     else if (sort === 'interest') out.sort((a, b) => (b.interest ?? 0) - (a.interest ?? 0) || (a.next_visit_date ?? '9999').localeCompare(b.next_visit_date ?? '9999'))
     else out.sort((a, b) => (a.next_visit_date ?? '9999').localeCompare(b.next_visit_date ?? '9999'))
     return out.map(c => ({ c, d: dist(c) }))
-  }, [contacts, q, area, status, sort, here, studentIds])
+  }, [contacts, q, area, status, sort, here])
 
   const [geo, setGeo] = useState<{ done: number; total: number; fail: number } | null>(null)
   const needGeo = contacts.filter(c => c.address && c.lat == null && (c.status === 'active' || c.status === 'paused'))
@@ -103,7 +108,7 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
     finally { setLocating(false) }
   }
 
-  const open = contacts.find(c => c.id === openId)
+  const open = everyone.find(c => c.id === openId)
   if (openId && open) return <Detail contact={open} onBack={() => setOpenId(null)} bump={bump} onEdit={() => setSheet({ open: true, editing: open })} sheet={sheet} setSheet={setSheet} onOpenStudent={onOpenStudent} />
 
   const withPos = contacts.filter(c => c.lat != null).length
@@ -112,7 +117,7 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
       <header className="safe-t flex items-end justify-between pt-4">
         <div>
           <p className="text-[0.7rem] font-medium tracking-wide text-caramel-light">Return visits</p>
-          <h1 className="text-xl font-bold text-caramel">續訪 <span className="tnum text-base font-medium text-muted">{contacts.filter(c => c.status === 'active' && !studentIds.has(c.id)).length} 位持續中</span></h1>
+          <h1 className="text-xl font-bold text-caramel">續訪 <span className="tnum text-base font-medium text-muted">{contacts.filter(c => c.status === 'active').length} 位持續中</span></h1>
         </div>
         <button onClick={() => setSheet({ open: true, editing: null })} data-tour="add-visit" className="flex h-10 items-center gap-1 rounded-full bg-sage-deep px-4 text-sm font-bold text-white"><Plus size={17} />新增</button>
       </header>
@@ -183,7 +188,6 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><b className="min-w-0 truncate text-[1.05rem]">{c.name}</b>{c.interest > 0 && <Stars value={c.interest} size={13} />}<Qualities list={c.qualities} max={3} size="xs" /></span>
                   {sort === 'near' && Number.isFinite(d) ? <span className="tnum shrink-0 text-sm font-medium text-sage-deep">{c.geo_source === 'address' ? '約 ' : ''}{fmtDistance(d)}</span>
-                    : studentIds.has(c.id) ? <span className="shrink-0 rounded bg-sage-soft px-1.5 text-xs text-sage-deep">聖經學生</span>
                     : c.status !== 'active' ? <span className="shrink-0 rounded bg-card px-1.5 text-xs text-muted">{statusLabel(c.status)}</span> : null}
                 </div>
                 {(c.area || c.address) && <p className="mt-0.5 truncate text-sm text-muted">{c.area && <span className="text-caramel-light">{c.area}・</span>}{c.address}</p>}
@@ -200,8 +204,8 @@ export function ReturnVisits({ version, bump, openId, setOpenId, onOpenStudent }
           )
         })}
       </ul>
-      {status === 'active' && studentIds.size > 0 && (
-        <p className="mt-2 text-center text-xs text-muted">另有 {studentIds.size} 位已轉成聖經學生，在「聖經學生」分頁或「全部」裡可以看到</p>
+      {everyone.length > contacts.length && (
+        <p className="mt-2 text-center text-xs text-muted">另有 {everyone.length - contacts.length} 位在「聖經學生」分頁管理</p>
       )}
       {!loading && list.length === 0 && (
         <div className="mt-8 text-center text-muted">
@@ -224,7 +228,7 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
   const today = todayKey()
   const [visits, setVisits] = useState<Visit[]>([])
   const [vsheet, setVsheet] = useState<{ open: boolean; editing: Visit | null }>({ open: false, editing: null })
-  const [confirm, setConfirm] = useState<'' | 'delete' | 'pos' | 'clear'>('')
+  const [confirm, setConfirm] = useState<'' | 'delete' | 'pos' | 'clear' | 'resume'>('')
   const [locating, setLocating] = useState(false)
   const [ver, setVer] = useState(0)
 
@@ -233,6 +237,14 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
   const [notHome, setNotHome] = useState(false)
   useEffect(() => { listVisits(c.id).then(setVisits).catch(e => toast(friendlyError(e), 'error')) }, [c.id, ver, toast])
   useEffect(() => { getStudentByContact(c.id).then(setStudent).catch(() => setStudent(null)) }, [c.id, ver])
+  // 由「聖經學生」管理的人：這一頁只當作他的地址和探訪紀錄，狀態與下次探訪不在這裡設定
+  const managed = !!student && !inVisitList(c, student)
+  async function resume() {
+    if (!student) return
+    setConfirm('')
+    try { await resumeStudy(student); toast(`${c.name} 已回到聖經學生`); bump(); onOpenStudent(student.id) }
+    catch (e) { toast(friendlyError(e), 'error') }
+  }
 
   const pos = c.lat != null && c.lng != null ? { lat: c.lat, lng: c.lng } : null
   const links = mapLinks(c.address, pos)
@@ -279,13 +291,15 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
   return (
     <div className="mx-auto max-w-md px-4 pb-28 md:max-w-2xl md:px-8 md:pb-12">
       <header className="safe-t flex items-center justify-between pt-4">
-        <button onClick={onBack} className="-ml-2 flex h-11 items-center gap-0.5 pr-3 text-caramel"><ChevronLeft size={24} />續訪</button>
+        <button onClick={() => managed && student ? onOpenStudent(student.id) : onBack()} className="-ml-2 flex h-11 items-center gap-0.5 pr-3 text-caramel"><ChevronLeft size={24} />{managed ? '聖經學生' : '續訪'}</button>
         <button onClick={onEdit} className="flex h-10 items-center gap-1 px-2 text-sm text-sage-deep"><Pencil size={15} />編輯</button>
       </header>
 
       <div className="mt-1 flex flex-wrap items-center gap-2">
         <h1 className="text-2xl font-bold text-caramel">{c.name}</h1>
-        <span className={`rounded px-2 py-0.5 text-xs ${c.status === 'active' ? 'bg-sage-soft text-sage-deep' : 'bg-card text-muted'}`}>{statusLabel(c.status)}</span>
+        {student !== undefined && (managed && student
+          ? <span className={`rounded px-2 py-0.5 text-xs ${student.status === 'active' ? 'bg-sage-soft text-sage-deep' : 'bg-card text-muted'}`}>聖經學生・{studentStatusLabel(student.status)}</span>
+          : <span className={`rounded px-2 py-0.5 text-xs ${c.status === 'active' ? 'bg-sage-soft text-sage-deep' : 'bg-card text-muted'}`}>{statusLabel(c.status)}</span>)}
         <Qualities list={[...new Set(visits.flatMap(v => splitQualities(v.qualities)))]} />
       </div>
       {c.area && <p className="mt-0.5 text-sm text-caramel-light">{c.area}</p>}
@@ -299,10 +313,15 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
           <BookOpen size={16} />開始聖經課程・轉成聖經學生
         </button>
       )}
+      {student && !managed && (
+        <button onClick={() => setConfirm('resume')} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-sage-deep text-sm font-medium text-sage-deep">
+          <BookOpen size={16} />重新開始聖經課程
+        </button>
+      )}
       {student && (
         <button onClick={() => onOpenStudent(student.id)} className="mt-3 flex w-full items-center gap-2 rounded-xl bg-sage-soft px-4 py-3 text-left text-sm">
           <BookOpen size={17} className="shrink-0 text-sage-deep" />
-          <span className="flex-1 text-sage-deep"><b>聖經學生</b>{student.current_progress && `・${student.current_progress}`}</span>
+          <span className="flex-1 text-sage-deep"><b>{managed ? '聖經學生' : '上過聖經課程'}</b>{student.current_progress && `・${student.current_progress}`}</span>
           <span className="shrink-0 text-sage-deep">課程紀錄 ›</span>
         </button>
       )}
@@ -331,11 +350,11 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
 
       <section className="mt-4 divide-y divide-line">
         <div className="flex justify-between gap-3 py-3"><span className="text-muted">上次拜訪</span><span className="tnum text-right">{visits[0] ? lastLabel(visits[0].visit_date, today) : c.first_contact_date ? `${lastLabel(c.first_contact_date, today)}（第一次）` : '還沒有拜訪紀錄'}{visits[0]?.not_home && <span className="block text-xs text-stone">不在家</span>}</span></div>
-        <div className="flex items-center justify-between gap-3 py-3"><span className="text-muted">下次探訪</span>
+        {!managed && <div className="flex items-center justify-between gap-3 py-3"><span className="text-muted">下次探訪</span>
           <span className="flex items-center gap-2"><span className={`tnum ${n.tone}`}>{n.text}</span>
             {c.next_visit_date && <button onClick={clearNext} className="h-8 rounded-lg border border-line px-2 text-xs text-muted">清除</button>}
           </span>
-        </div>
+        </div>}
         {c.phone && (
           <div className="flex items-center justify-between gap-3 py-3"><span className="text-muted">聯絡方式</span>
             <a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`} className="flex items-center gap-1.5 text-sage-deep"><Phone size={15} />{c.phone}</a></div>
@@ -349,9 +368,9 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
         <div className="flex items-center justify-between">
           <h2 className="font-bold">探訪紀錄 <span className="tnum text-sm font-normal text-muted">{visits.filter(v => !v.not_home).length} 次{visits.some(v => v.not_home) && `・不在家 ${visits.filter(v => v.not_home).length} 次`}</span></h2>
         </div>
-        <div className="mt-3 grid grid-cols-[2fr_1fr] gap-2">
+        <div className={`mt-3 grid gap-2 ${managed ? '' : 'grid-cols-[2fr_1fr]'}`}>
           <button onClick={() => setVsheet({ open: true, editing: null })} className="flex h-12 items-center justify-center gap-1.5 rounded-xl bg-sage-deep font-bold text-white"><Plus size={18} />新增探訪紀錄</button>
-          <button onClick={() => setNotHome(true)} className="flex h-12 items-center justify-center gap-1.5 rounded-xl border border-stone/60 font-medium text-stone"><DoorClosed size={17} />不在家</button>
+          {!managed && <button onClick={() => setNotHome(true)} className="flex h-12 items-center justify-center gap-1.5 rounded-xl border border-stone/60 font-medium text-stone"><DoorClosed size={17} />不在家</button>}
         </div>
         <ol className="mt-4 space-y-3">
           {visits.map(v => (
@@ -373,13 +392,14 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
         {visits.length === 0 && <p className="mt-3 text-center text-sm text-muted">還沒有探訪紀錄</p>}
       </section>
 
-      <button onClick={() => setConfirm('delete')} className="mx-auto mt-8 flex h-11 items-center gap-1.5 px-3 text-sm text-danger"><Trash2 size={16} />刪除這位續訪</button>
+      {!managed && <button onClick={() => setConfirm('delete')} className="mx-auto mt-8 flex h-11 items-center gap-1.5 px-3 text-sm text-danger"><Trash2 size={16} />刪除這位續訪</button>}
 
-      <VisitSheet open={vsheet.open} contactId={c.id} currentNext={c.next_visit_date} editing={vsheet.editing} onClose={() => setVsheet({ open: false, editing: null })} onSaved={refresh} />
-      <ContactSheet open={sheet.open} editing={sheet.editing} onClose={() => setSheet({ open: false, editing: null })} onSaved={() => bump()} />
+      <VisitSheet open={vsheet.open} contactId={c.id} currentNext={c.next_visit_date} managed={managed} editing={vsheet.editing} onClose={() => setVsheet({ open: false, editing: null })} onSaved={refresh} />
+      <ContactSheet open={sheet.open} editing={sheet.editing} managed={managed} onClose={() => setSheet({ open: false, editing: null })} onSaved={() => bump()} />
       <NotHomeSheet contact={notHome ? { id: c.id, name: c.name } : null} onClose={() => setNotHome(false)} onSaved={refresh} />
       <StudentSheet open={convert} fromContact={{ id: c.id, name: c.name }} editing={null} onClose={() => setConvert(false)} onSaved={id => { setVer(v => v + 1); bump(); onOpenStudent(id) }} />
-      <Confirm open={confirm === 'delete'} text={`確定要刪除「${c.name}」嗎？${visits.length ? `${visits.length} 筆探訪紀錄也會一起刪除，` : ''}刪除後無法復原。\n\n如果只是不再拜訪，可以改成「已結束」保留紀錄。${student ? '\n\n這位是聖經學生，要先刪除學生資料才能刪除。' : ''}`} okLabel="刪除" onOk={remove} onCancel={() => setConfirm('')} />
+      <Confirm open={confirm === 'delete'} text={`確定要刪除「${c.name}」嗎？${visits.length ? `${visits.length} 筆探訪紀錄也會一起刪除，` : ''}刪除後無法復原。\n\n如果只是不再拜訪，可以改成「已結束」保留紀錄。${student ? '\n\n這位有聖經課程紀錄，要先到學生頁刪除學生資料才能刪除。' : ''}`} okLabel="刪除" onOk={remove} onCancel={() => setConfirm('')} />
+      <Confirm open={confirm === 'resume'} text={`要讓「${c.name}」重新開始聖經課程嗎？\n他會從續訪移回「聖經學生」，之前的課程紀錄都還在。`} okLabel="重新開始" tone="ok" onOk={resume} onCancel={() => setConfirm('')} />
       <Confirm open={confirm === 'clear'} text="要清除這位續訪記下的位置嗎？地址不會被刪掉，之後可以重新記錄。" okLabel="清除" onOk={clearPos} onCancel={() => setConfirm('')} />
       <Confirm open={confirm === 'pos'} text={c.geo_source === 'gps' ? '要用你現在的位置取代原本記下的位置嗎？' : `要把你現在的位置記成「${c.name}」家的位置嗎？\n請在對方家門口再按。`} okLabel="記下位置" tone="ok" onOk={savePos} onCancel={() => setConfirm('')} />
     </div>
