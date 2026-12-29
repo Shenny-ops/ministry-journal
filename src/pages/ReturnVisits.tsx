@@ -247,7 +247,8 @@ function Detail({ contact: c, onBack, bump, onEdit, sheet, setSheet, onOpenStude
   }
 
   const pos = c.lat != null && c.lng != null ? { lat: c.lat, lng: c.lng } : null
-  const links = mapLinks(c.address, pos)
+  // 用地址估算的座標只到路段，導航時直接給地址比較準
+  const links = mapLinks(c.address, c.geo_source === 'address' && c.address ? null : pos)
   const n = nextLabel(c.next_visit_date, today)
   const refresh = () => { setVer(v => v + 1); bump() }
 

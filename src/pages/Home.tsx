@@ -14,7 +14,9 @@ import { OverdueVisits } from '../components/OverdueVisits'
 import { NotHomeSheet } from '../components/NotHomeSheet'
 import { ScheduleSheet } from '../components/ScheduleSheet'
 import { RescheduleSheet } from '../components/RescheduleSheet'
-import { CalendarPlus } from '../components/icons'
+import { RouteSheet } from '../components/RouteSheet'
+import type { Stop } from '../lib/route'
+import { CalendarPlus, Navigation } from '../components/icons'
 import { updateContact } from '../data/contacts'
 import { getReport } from '../data/reports'
 import { getBackupStatus } from '../data/backup'
@@ -126,6 +128,12 @@ export function Home({ version, bump, onSettings, onBackup, userId, onOpenContac
   const skippedStudents = useMemo(() => students.filter(st => projectedDates(st, selected, selected, today, true).length > 0), [students, selected, today])
   const due = visitMap.get(selected) ?? []
   const dueStudents = studyMap.get(selected) ?? []
+  // 當天路線：續訪＋上課；其他持續中的續訪可以順路加進來
+  const [routing, setRouting] = useState(false)
+  const toStop = (c: Contact, kind: Stop['kind']): Stop => ({ id: c.id, name: c.name, address: c.address, area: c.area, lat: c.lat, lng: c.lng, geo_source: c.geo_source, kind })
+  const studyContacts = dueStudents.map(st => contacts.find(c => c.id === st.contact_id)).filter((c): c is Contact => !!c)
+  const stops = [...due.map(c => toStop(c, 'visit')), ...studyContacts.map(c => toStop(c, 'study'))]
+  const nearby = contacts.filter(c => c.status === 'active' && inVisitList(c, byContact.get(c.id)) && !stops.some(s => s.id === c.id)).map(c => toStop(c, 'visit'))
 
   async function cancelExtra(st: Student) {
     try {
@@ -328,6 +336,12 @@ export function Home({ version, bump, onSettings, onBackup, userId, onOpenContac
           </div>
         )}
 
+        {selected >= today && stops.length > 0 && (
+          <button onClick={() => setRouting(true)} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-sage-deep text-sm font-bold text-sage-deep">
+            <Navigation size={16} />{isToday ? '排今天的路線' : '排這天的路線'}
+          </button>
+        )}
+
         {!isToday ? (
           <>
             {dayEntries.length === 0 && <p className="mt-2 text-sm text-muted">{isFuture ? '可以先排好這天的時間。' : '這天還沒有紀錄。'}</p>}
@@ -386,6 +400,7 @@ export function Home({ version, bump, onSettings, onBackup, userId, onOpenContac
       </div>
 
       <RescheduleSheet student={moving} from={selected} onClose={() => setMoving(null)} onSaved={bump} />
+      <RouteSheet open={routing} title={`${isToday ? '今天' : labelDay(selected)}的路線`} stops={stops} others={nearby} onClose={() => setRouting(false)} />
       <ScheduleSheet open={scheduling} date={selected} students={students} contacts={contacts} onClose={() => setScheduling(false)} onSaved={bump} />
       <NotHomeSheet contact={notHome} date={selected} onClose={() => setNotHome(null)} onSaved={bump} />
       <ReportSheet open={reportOpen} initial={lastMonth} userId={userId} onClose={() => setReportOpen(false)} onChanged={bump} />
