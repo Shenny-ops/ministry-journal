@@ -8,9 +8,9 @@ import { todayKey } from '../lib/dates'
 import { friendlyError } from '../lib/errors'
 import { useToast } from './Toast'
 
-interface Props { open: boolean; contactId: string; currentNext: string | null; /** 由「聖經學生」管理，不排下次探訪 */ managed?: boolean; editing: Visit | null; onClose: () => void; onSaved: () => void }
+interface Props { open: boolean; contactId: string; title?: string; currentNext: string | null; /** 由「聖經學生」管理，不排下次探訪 */ managed?: boolean; editing: Visit | null; onClose: () => void; onSaved: () => void }
 
-export function VisitSheet({ open, contactId, currentNext, managed = false, editing, onClose, onSaved }: Props) {
+export function VisitSheet({ open, contactId, title, currentNext, managed = false, editing, onClose, onSaved }: Props) {
   const toast = useToast()
   const [id, setId] = useState('')
   const [date, setDate] = useState(todayKey())
@@ -38,7 +38,7 @@ export function VisitSheet({ open, contactId, currentNext, managed = false, edit
       // 下次探訪日期存在續訪對象上；新增探訪且沒填下次日期時，清掉已經過去的舊日期
       if (managed) { /* 聖經學生的下次日期在學生頁設定 */ }
       else if (next) await updateContact(contactId, { next_visit_date: next })
-      else if (!editing && currentNext && currentNext <= date) await updateContact(contactId, { next_visit_date: null })
+      else if (!editing && currentNext && (currentNext <= date || currentNext < todayKey())) await updateContact(contactId, { next_visit_date: null })
       toast(editing ? '已更新' : '已記錄這次探訪')
       onSaved(); onClose()
     } catch (e) { toast(friendlyError(e), 'error') }
@@ -52,7 +52,7 @@ export function VisitSheet({ open, contactId, currentNext, managed = false, edit
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} title={editing ? (notHome ? '編輯紀錄（不在家）' : '編輯探訪紀錄') : '新增探訪紀錄'}>
+      <Sheet open={open} onClose={onClose} title={editing ? (notHome ? '編輯紀錄（不在家）' : '編輯探訪紀錄') : title ?? '新增探訪紀錄'}>
         <div className="space-y-3">
           <label className="flex items-center gap-2.5 text-sm">
             <input type="checkbox" checked={notHome} onChange={e => setNotHome(e.target.checked)} className="h-5 w-5 accent-[#8F8880]" />這次不在家

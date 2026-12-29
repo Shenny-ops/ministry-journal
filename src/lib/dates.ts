@@ -44,3 +44,8 @@ export function serviceYearMonths(start: number): { y: number; m0: number }[] {
     return { y: d.getFullYear(), m0: d.getMonth() }
   })
 }
+
+export function addDays(k: string, n: number): string {
+  const d = fromKey(k)
+  return toKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n))
+}

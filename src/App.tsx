@@ -42,11 +42,13 @@ export function App() {
 
   const go = (t: Tab) => { setSettings(false); if (t === 'visits') setContactId(null); if (t === 'students') setStudentId(null); setTab(t); window.scrollTo(0, 0) }
   const openContact = (id: string) => { setSettings(false); setContactId(id); setTab('visits'); window.scrollTo(0, 0) }
+  // 從首頁的備份提醒進設定，直接捲到備份那一塊
+  const openBackup = () => { setSettings(true); setTimeout(() => document.querySelector('[data-tour="backup"]')?.scrollIntoView({ block: 'center' }), 80) }
   const openStudent = (id: string) => { setSettings(false); setStudentId(id); setTab('students'); window.scrollTo(0, 0) }
   return (
     <div key={uid} className="min-h-dvh md:pl-24">
       {settings ? <SettingsPage email={session.user.email ?? ''} userId={session.user.id} onBack={() => setSettings(false)} onChanged={bump} />
-        : tab === 'home' ? <Home version={version} bump={bump} onSettings={() => setSettings(true)} userId={session.user.id} onOpenContact={openContact} onOpenStudent={openStudent} />
+        : tab === 'home' ? <Home version={version} bump={bump} onSettings={() => setSettings(true)} onBackup={openBackup} userId={session.user.id} onOpenContact={openContact} onOpenStudent={openStudent} />
         : tab === 'stats' ? <Stats version={version} bump={bump} userId={session.user.id} />
         : tab === 'visits' ? <ReturnVisits version={version} bump={bump} openId={contactId} setOpenId={id => { setContactId(id); window.scrollTo(0, 0) }} onOpenStudent={openStudent} />
         : <Students version={version} bump={bump} openId={studentId} setOpenId={id => { setStudentId(id); window.scrollTo(0, 0) }} onOpenContact={openContact} />}

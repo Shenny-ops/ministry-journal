@@ -10,6 +10,7 @@ import { fmtLong, fmtParts } from '../lib/time'
 import { CATEGORIES, catLabel, catShort, catStyle, isCredit, isLeave, type Category } from '../lib/categories'
 import { createEntry, listEntries, listPendingPlans, listRecent, updateEntry, type Entry } from '../data/entries'
 import { PendingPlans } from '../components/PendingPlans'
+import { OverdueVisits } from '../components/OverdueVisits'
 import { NotHomeSheet } from '../components/NotHomeSheet'
 import { ScheduleSheet } from '../components/ScheduleSheet'
 import { RescheduleSheet } from '../components/RescheduleSheet'
@@ -35,7 +36,7 @@ function Tag({ e }: { e: Entry }) {
   return null
 }
 
-export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenStudent }: { version: number; bump: () => void; onSettings: () => void; userId: string; onOpenContact: (id: string) => void; onOpenStudent: (id: string) => void }) {
+export function Home({ version, bump, onSettings, onBackup, userId, onOpenContact, onOpenStudent }: { version: number; bump: () => void; onSettings: () => void; onBackup: () => void; userId: string; onOpenContact: (id: string) => void; onOpenStudent: (id: string) => void }) {
   const toast = useToast()
   const today = todayKey()
   const [view, setView] = useState(() => { const d = new Date(); return { y: d.getFullYear(), m0: d.getMonth() } })
@@ -53,7 +54,7 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
   const [recent, setRecent] = useState<Entry[]>([])
   const [reportOpen, setReportOpen] = useState(false)
   const [reportDue, setReportDue] = useState(false)
-  const [backupDue, setBackupDue] = useState(false)
+  const [backupDue, setBackupDue] = useState('')
   const [contacts, setContacts] = useState<Contact[]>([])
   const [students, setStudents] = useState<Student[]>([])
   const lastMonth = useMemo(() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return { y: d.getFullYear(), m0: d.getMonth() } }, [])
@@ -113,6 +114,10 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
     for (const c of contacts) if (c.status === 'active' && c.next_visit_date && inVisitList(c, byContact.get(c.id))) m.set(c.next_visit_date, [...(m.get(c.next_visit_date) ?? []), c])
     return m
   }, [contacts, byContact])
+  // 過了預計日期、還沒有處理的續訪（日期最近的排前面）
+  const overdue = useMemo(() => contacts
+    .filter(c => c.status === 'active' && !!c.next_visit_date && c.next_visit_date < today && inVisitList(c, byContact.get(c.id)))
+    .sort((a, b) => b.next_visit_date!.localeCompare(a.next_visit_date!)), [contacts, byContact, today])
   const studyMap = useMemo(() => {
     const m = new Map<string, Student[]>()
     for (const st of students) for (const k of projectedDates(st, gridFrom, gridTo, today)) m.set(k, [...(m.get(k) ?? []), st])
@@ -146,7 +151,8 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
   useEffect(() => {
     getBackupStatus().then(({ last, since }) => {
       const from = last ?? since
-      setBackupDue(!!from && Date.now() - new Date(from).getTime() > 30 * 864e5)
+      const days = from ? Math.floor((Date.now() - new Date(from).getTime()) / 864e5) : 0
+      setBackupDue(days <= 30 ? '' : last ? `上次備份是 ${labelDay(toKey(new Date(last)))}，已經 ${days} 天了` : `用了 ${days} 天，還沒有備份過`)
     }).catch(() => {})
   }, [version])
 
@@ -205,10 +211,12 @@ export function Home({ version, bump, onSettings, userId, onOpenContact, onOpenS
 
       <PendingPlans plans={pending} onChanged={bump} onEdit={e => setSheet({ open: true, editing: e, confirming: true })} />
 
+      <OverdueVisits contacts={overdue} onOpen={onOpenContact} onChanged={bump} />
+
       {backupDue && (
-        <button onClick={onSettings} className="mt-3 flex w-full items-center justify-between gap-3 rounded-xl border border-line px-4 py-2.5 text-left text-sm">
-          <span className="text-muted">已經超過 30 天沒備份了，到設定下載一份吧</span>
-          <ChevronRight size={16} className="shrink-0 text-caramel-light" />
+        <button onClick={onBackup} data-testid="backup-due" className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-line px-4 py-3 text-left">
+          <span className="min-w-0"><b className="block text-caramel">該備份了</b><span className="tnum block text-xs text-muted">{backupDue}</span></span>
+          <span className="flex shrink-0 items-center text-sm text-caramel">去備份<ChevronRight size={16} /></span>
         </button>
       )}
 

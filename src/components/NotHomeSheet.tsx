@@ -2,11 +2,9 @@ import { useEffect, useState } from 'react'
 import { Sheet } from './Sheet'
 import { Field, OptionalDate, inputCls } from './Field'
 import { createVisit, updateContact } from '../data/contacts'
-import { fromKey, labelDay, toKey, todayKey } from '../lib/dates'
+import { addDays, labelDay, todayKey } from '../lib/dates'
 import { friendlyError } from '../lib/errors'
 import { useToast } from './Toast'
-
-const addDays = (k: string, n: number) => { const d = fromKey(k); return toKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)) }
 
 /** 不在家：記一筆探訪紀錄，順便排下次 */
 export function NotHomeSheet({ contact, date, onClose, onSaved }: { contact: { id: string; name: string } | null; date?: string; onClose: () => void; onSaved: () => void }) {

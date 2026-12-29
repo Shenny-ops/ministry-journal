@@ -49,6 +49,7 @@ function buildSteps(standalone: boolean, isIOS: boolean): Step[] {
     },
     { view: 'home', target: '[data-tour="schedule"]', title: '排續訪、聖經課程', body: '點未來的日子可以先規劃時間，也可以按這裡排誰要續訪、誰要上課。時間不固定的學生，可以一次排好整個月。' },
     { view: 'home', target: '[data-tour="pending"]', optional: true, title: '規劃待確認', body: '規劃的日子到了，這裡會提醒你：有去就按「完成」才算進時數，時間不一樣就「改時間」，沒去就「沒去」。' },
+    { view: 'home', target: '[data-tour="overdue"]', optional: true, title: '過了日期的續訪', body: '排好的日子過了還沒有紀錄，會列在這裡。去過了就補紀錄，還沒去可以改日期，或先不排。' },
     { view: 'home', target: '[data-tour="month"]', title: '本月', body: '這個月的傳道時數和天數。其他服務、休假和規劃會分開列在下面。' },
     { view: 'visits', target: '[data-tour="nav-visits"]', title: '續訪', body: '管理所有要再去拜訪的人：地址、導航、每次談了什麼。' },
     { view: 'visits', target: '[data-tour="add-visit"]', title: '新增續訪', body: '在對方家門口新增最方便：按「記下這裡的位置」會存 GPS，地址空著還會幫你帶入路名。可以用五顆星標記興趣程度。', example: '王太太・桃園區中正路 100 號・★★★★' },
