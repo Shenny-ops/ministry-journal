@@ -58,6 +58,24 @@ select pg_temp.expect_fail('不存在的狀態被擋', $q$insert into contacts (
 select pg_temp.expect_ok('記下位置', $q$update contacts set lat = 24.99, lng = 121.31, geo_source = 'gps' where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
 select pg_temp.expect_ok('用地址估算位置', $q$update contacts set geo_source = 'address' where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
 select pg_temp.expect_fail('不存在的位置來源被擋', $q$update contacts set geo_source = 'xxx' where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
+
+-- 傳道地點（012）
+select pg_temp.expect_ok('準備：三週後的規劃', $q$insert into ministry_entries (id, entry_date, duration_minutes, planned) values ('ffffffff-0000-0000-0000-000000000001', current_date + 21, 120, true)$q$);
+select pg_temp.expect_ok('規劃加上傳道地點', $q$insert into entry_places (entry_id, place) values ('ffffffff-0000-0000-0000-000000000001', '桃園市中壢區測試路1號')$q$);
+select pg_temp.expect_fail('一筆規劃只能有一個地點', $q$insert into entry_places (entry_id, place) values ('ffffffff-0000-0000-0000-000000000001', '別的地方')$q$);
+select pg_temp.expect_fail('傳道地點不能空白', $q$insert into entry_places (entry_id, place) values ('aaaaaaaa-0000-0000-0000-000000000001', '  ')$q$);
+select pg_temp.expect_fail('不能掛在不存在的紀錄', $q$insert into entry_places (entry_id, place) values (gen_random_uuid(), 'x')$q$);
+select pg_temp.expect_fail('只有緯度沒有經度被擋', $q$update entry_places set lat = 24.9 where entry_id = 'ffffffff-0000-0000-0000-000000000001'$q$);
+select pg_temp.expect_ok('記下地點位置', $q$update entry_places set lat = 24.9, lng = 121.2, geo_source = 'gps' where entry_id = 'ffffffff-0000-0000-0000-000000000001'$q$);
+select pg_temp.expect_ok('存傳道前的人和順序', $q$update entry_places set before_ids = array['cccccccc-0000-0000-0000-000000000001']::uuid[], fixed_order = array['cccccccc-0000-0000-0000-000000000001']::uuid[] where entry_id = 'ffffffff-0000-0000-0000-000000000001'$q$);
+select pg_temp.expect_fail('順序名單過長被擋', $q$update entry_places set fixed_order = array_fill(gen_random_uuid(), array[51])$q$);
+select pg_temp.expect_fail('傳道地點不能冒名別人', $q$insert into entry_places (entry_id, user_id, place) values ('aaaaaaaa-0000-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', 'x')$q$);
+select pg_temp.expect_fail('傳道地點不能改 user_id', $q$update entry_places set user_id = '22222222-2222-2222-2222-222222222222'$q$);
+select pg_temp.expect_fail('傳道地點不能搬到別筆紀錄', $q$update entry_places set entry_id = 'aaaaaaaa-0000-0000-0000-000000000001'$q$);
+select pg_temp.expect_ok('準備：會被刪掉的規劃', $q$insert into ministry_entries (id, entry_date, duration_minutes, planned) values ('ffffffff-0000-0000-0000-000000000002', current_date + 22, 60, true)$q$);
+select pg_temp.expect_ok('準備：它的地點', $q$insert into entry_places (entry_id, place) values ('ffffffff-0000-0000-0000-000000000002', '測試')$q$);
+select pg_temp.expect_ok('刪掉規劃', $q$delete from ministry_entries where id = 'ffffffff-0000-0000-0000-000000000002'$q$);
+select pg_temp.expect_rows('規劃刪掉，地點一起刪、其他不受影響', $q$select 1 from entry_places$q$, 1);
 select pg_temp.expect_ok('標記興趣程度 4 顆星', $q$update contacts set interest = 4 where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
 select pg_temp.expect_fail('興趣程度超過 5 顆星被擋', $q$update contacts set interest = 6 where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
 select pg_temp.expect_fail('位置超出範圍被擋', $q$update contacts set lat = 120 where id = 'cccccccc-0000-0000-0000-000000000001'$q$);
@@ -98,6 +116,9 @@ select pg_temp.expect_fail('別人不能在我的學生底下新增課程', $q$i
 update bible_students set notes = 'hack', skip_dates = '{}', extra_dates = '{}'; delete from study_sessions; delete from bible_students;
 update contacts set name = 'hack'; delete from contact_visits; delete from contacts;
 delete from monthly_reports;
+select pg_temp.expect_rows('別人讀不到我的傳道地點', $q$select 1 from entry_places$q$, 0);
+select pg_temp.expect_fail('別人不能把地點掛到我的紀錄', $q$insert into entry_places (entry_id, place) values ('aaaaaaaa-0000-0000-0000-000000000001', 'hack')$q$);
+update entry_places set place = 'hack', before_ids = '{}'; delete from entry_places;
 select pg_temp.expect_rows('別人只看到自己的 profile', $q$select 1 from profiles where id = '11111111-1111-1111-1111-111111111111'$q$, 0);
 update ministry_entries set duration_minutes = 1;
 delete from ministry_entries; delete from service_year_goals;
@@ -108,6 +129,8 @@ update profiles set last_backup_at = null where id = '11111111-1111-1111-1111-11
 reset request.jwt.claim.sub; set role anon;
 select pg_temp.expect_rows('未登入讀不到紀錄', $q$select 1 from ministry_entries$q$, 0);
 select pg_temp.expect_fail('未登入不能新增', $q$insert into ministry_entries (entry_date, duration_minutes) values (current_date, 60)$q$);
+select pg_temp.expect_rows('未登入讀不到傳道地點', $q$select 1 from entry_places$q$, 0);
+select pg_temp.expect_fail('未登入不能新增傳道地點', $q$insert into entry_places (entry_id, place) values ('aaaaaaaa-0000-0000-0000-000000000001', 'x')$q$);
 select pg_temp.expect_rows('未登入讀不到 profiles', $q$select 1 from profiles$q$, 0);
 select pg_temp.expect_fail('未登入不能刪帳號', $q$select public.delete_my_account()$q$);
 set role authenticated;
@@ -116,7 +139,7 @@ select pg_temp.expect_fail('沒有登入身分時不能刪帳號', $q$select pub
 -- 檢查別人的操作沒有生效
 reset role;
 select pg_temp.expect_rows('別人改不到我的時間', $q$select 1 from ministry_entries where id = 'aaaaaaaa-0000-0000-0000-000000000001' and duration_minutes = 120$q$, 1);
-select pg_temp.expect_rows('別人刪不到我的紀錄', $q$select 1 from ministry_entries where user_id = '11111111-1111-1111-1111-111111111111'$q$, 5);
+select pg_temp.expect_rows('別人刪不到我的紀錄', $q$select 1 from ministry_entries where user_id = '11111111-1111-1111-1111-111111111111'$q$, 6);
 select pg_temp.expect_rows('別人刪不到我的目標', $q$select 1 from service_year_goals$q$, 1);
 select pg_temp.expect_rows('別人刪不到我的月報告', $q$select 1 from monthly_reports$q$, 2);
 select pg_temp.expect_rows('別人改不到我的備份時間', $q$select 1 from profiles where last_backup_at is not null$q$, 1);
@@ -124,8 +147,9 @@ select pg_temp.expect_rows('別人改不到也刪不到我的續訪', $q$select 
 select pg_temp.expect_rows('別人刪不到我的探訪紀錄', $q$select 1 from contact_visits$q$, 3);
 select pg_temp.expect_rows('別人改不到刪不到我的學生', $q$select 1 from bible_students where notes is null and cardinality(skip_dates) = 1 and cardinality(extra_dates) = 1$q$, 1);
 select pg_temp.expect_rows('別人刪不到我的課程紀錄', $q$select 1 from study_sessions$q$, 2);
+select pg_temp.expect_rows('別人改不到也刪不到我的傳道地點', $q$select 1 from entry_places where place like '桃園市%' and cardinality(before_ids) = 1$q$, 1);
 select pg_temp.expect_rows('別人改不到我的名字', $q$select 1 from profiles where display_name = '心萱'$q$, 1);
-select pg_temp.expect_rows('RLS 全部開啟', $q$select 1 from pg_class where relname in ('profiles','ministry_entries','service_year_goals','monthly_reports','contacts','contact_visits','bible_students','study_sessions') and relrowsecurity$q$, 8);
+select pg_temp.expect_rows('RLS 全部開啟', $q$select 1 from pg_class where relname in ('profiles','ministry_entries','service_year_goals','monthly_reports','contacts','contact_visits','bible_students','study_sessions','entry_places') and relrowsecurity$q$, 9);
 select pg_temp.expect_rows('anon 沒有任何資料表權限', $q$select 1 from information_schema.role_table_grants where grantee = 'anon' and table_schema = 'public'$q$, 0);
 
 -- 刪除續訪對象：探訪紀錄一起刪除
@@ -153,7 +177,7 @@ reset role;
 set role authenticated; set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 select pg_temp.expect_ok('本人刪除帳號', $q$select public.delete_my_account()$q$);
 reset role;
-select pg_temp.expect_rows('刪帳號後不留任何紀錄', $q$select 1 from ministry_entries union all select 1 from service_year_goals union all select 1 from monthly_reports union all select 1 from contacts union all select 1 from contact_visits union all select 1 from bible_students union all select 1 from study_sessions union all select 1 from profiles where id = '11111111-1111-1111-1111-111111111111'$q$, 0);
+select pg_temp.expect_rows('刪帳號後不留任何紀錄', $q$select 1 from ministry_entries union all select 1 from service_year_goals union all select 1 from monthly_reports union all select 1 from contacts union all select 1 from contact_visits union all select 1 from bible_students union all select 1 from study_sessions union all select 1 from entry_places union all select 1 from profiles where id = '11111111-1111-1111-1111-111111111111'$q$, 0);
 select pg_temp.expect_rows('另一個帳號不受影響', $q$select 1 from auth.users where id = '22222222-2222-2222-2222-222222222222'$q$, 1);
 
 select (case when ok then 'PASS ' else 'FAIL ' end) || name from results;

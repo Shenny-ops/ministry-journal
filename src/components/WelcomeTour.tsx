@@ -47,7 +47,7 @@ function buildSteps(standalone: boolean, isIOS: boolean): Step[] {
       body: '按 +15m、+30m、+60m 或加減小時、分鐘，再按下面的按鈕就記好了。同一天可以記很多筆，不會互相覆蓋。',
       example: '上午 1 小時 30 分 → 按「記錄今天 1 小時 30 分」',
     },
-    { view: 'home', target: '[data-tour="schedule"]', title: '排續訪、聖經課程', body: '點未來的日子可以先規劃時間，也可以按這裡排誰要續訪、誰要上課。時間不固定的學生，可以一次排好整個月。那天有排人的話，還可以按「排路線」一次導航。' },
+    { view: 'home', target: '[data-tour="schedule"]', title: '排續訪、聖經課程', body: '點未來的日子可以先規劃時間，也可以按這裡排誰要續訪、誰要上課。時間不固定的學生，可以一次排好整個月。規劃傳道時間時可以順便填傳道地點，就會推薦附近的續訪，還能分成傳道前、傳道後排路線。' },
     { view: 'home', target: '[data-tour="pending"]', optional: true, title: '規劃待確認', body: '規劃的日子到了，這裡會提醒你：有去就按「完成」才算進時數，時間不一樣就「改時間」，沒去就「沒去」。' },
     { view: 'home', target: '[data-tour="overdue"]', optional: true, title: '過了日期的續訪', body: '排好的日子過了還沒有紀錄，會列在這裡。去過了就補紀錄，還沒去可以改日期，或先不排。' },
     { view: 'home', target: '[data-tour="month"]', title: '本月', body: '這個月的傳道時數和天數。其他服務、休假和規劃會分開列在下面。' },

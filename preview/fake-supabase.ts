@@ -5,7 +5,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
 const key = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const ago = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return key(d) }
 
-const db: Record<string, Row[]> = { bible_students: [], study_sessions: [], contacts: [], contact_visits: [], ministry_entries: [], service_year_goals: [], monthly_reports: [], profiles: [{ id: 'preview-user', display_name: '', last_backup_at: null, created_at: new Date(Date.now() - 400 * 864e5).toISOString() }] }
+const db: Record<string, Row[]> = { entry_places: [], bible_students: [], study_sessions: [], contacts: [], contact_visits: [], ministry_entries: [], service_year_goals: [], monthly_reports: [], profiles: [{ id: 'preview-user', display_name: '', last_backup_at: null, created_at: new Date(Date.now() - 400 * 864e5).toISOString() }] }
 const ahead = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return key(d) }
 if (mode !== 'empty') {
   const notes = ['上午挨家挨戶', '下午續訪', '公共見證', '', '電話見證', '寫信']
@@ -17,6 +17,9 @@ if (mode !== 'empty') {
   add(0, 90, '上午挨家挨戶')
   const plan = (k: string, min: number, note: string) => db.ministry_entries.push({ id: crypto.randomUUID(), entry_date: k, duration_minutes: min, notes: note, planned: true, category: 'ministry', created_at: new Date().toISOString() })
   plan(ago(1), 90, '上午挨家挨戶'); plan(ago(0), 60, '公共見證'); plan(ahead(1), 120, '上午挨家挨戶'); plan(ahead(4), 90, '公共見證'); plan(ahead(7), 120, '上午挨家挨戶'); plan(ahead(8), 60, '續訪'); plan(ahead(11), 120, '上午挨家挨戶')
+  // 傳道地點：明天和四天後的規劃（虛構地址）
+  const P = (k: string, place: string, lat: number | null, lng: number | null) => { const e = db.ministry_entries.find(x => x.entry_date === k && x.planned); if (e) db.entry_places.push({ entry_id: e.id, place, lat, lng, geo_source: lat == null ? null : 'address', before_ids: [], fixed_order: [], created_at: new Date().toISOString(), updated_at: new Date().toISOString() }) }
+  P(ahead(1), '桃園市桃園區復興路 1 號（車站前）', 24.9894, 121.3137); P(ahead(4), '桃園市中壢區環北路 10 號', 24.9600, 121.2260)
   db.ministry_entries.push({ id: crypto.randomUUID(), entry_date: ahead(5), duration_minutes: 240, notes: '伯特利', planned: true, category: 'other', created_at: new Date().toISOString() })
   db.ministry_entries.push({ id: crypto.randomUUID(), entry_date: ahead(7), duration_minutes: 180, notes: '大會志工', planned: true, category: 'leave', created_at: new Date().toISOString() })
   add(1, 60, '公共見證'); add(1, 45, '下午續訪'); add(3, 180, '伯特利', 'other'); add(9, 240, '王國聚會所建築工程', 'other'); add(5, 480, '回老家', 'leave')
@@ -109,11 +112,14 @@ class Q implements PromiseLike<any> {
   range(a: number, b: number) { this.off = a; this.lim = b - a + 1; return this }
   single() { return this }
   private run() {
+    // #nosql：模擬還沒執行最新 SQL 的狀態
+    if (mode === 'nosql' && this.table === 'entry_places') return { data: null, error: { code: 'PGRST205', message: 'missing' } }
     const rows = db[this.table]
     if (this.op === 'insert') {
       const list = Array.isArray(this.payload) ? this.payload : [this.payload]
       for (const p of list) {
         if (p.id && rows.some(r => r.id === p.id)) return { data: null, error: { code: '23505', message: 'duplicate' } }
+        if (this.table === 'entry_places' && rows.some(r => r.entry_id === p.entry_id)) return { data: null, error: { code: '23505', message: 'duplicate' } }
         if (this.table === 'ministry_entries' && !(p.duration_minutes > 0)) return { data: null, error: { code: '23514', message: 'check' } }
       }
       list.forEach(p => rows.push({ ...p, created_at: new Date().toISOString(), updated_at: new Date().toISOString() })); return { data: null, error: null }

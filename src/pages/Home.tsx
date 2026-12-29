@@ -15,6 +15,9 @@ import { NotHomeSheet } from '../components/NotHomeSheet'
 import { ScheduleSheet } from '../components/ScheduleSheet'
 import { RescheduleSheet } from '../components/RescheduleSheet'
 import { RouteSheet } from '../components/RouteSheet'
+import { NearbyVisits } from '../components/NearbyVisits'
+import { listPlaces, updatePlace, type EntryPlace } from '../data/places'
+import { parseArea } from '../lib/geo'
 import type { Stop } from '../lib/route'
 import { CalendarPlus, Navigation } from '../components/icons'
 import { updateContact } from '../data/contacts'
@@ -46,7 +49,9 @@ export function Home({ version, bump, onSettings, onBackup, userId, onOpenContac
   const [sheet, setSheet] = useState<{ open: boolean; editing: Entry | null; confirming?: boolean }>({ open: false, editing: null })
   const [pending, setPending] = useState<Entry[]>([])
   const [notHome, setNotHome] = useState<{ id: string; name: string } | null>(null)
-  const [scheduling, setScheduling] = useState(false)
+  const [scheduling, setScheduling] = useState<false | 'students' | 'contacts'>(false)
+  const [places, setPlaces] = useState<EntryPlace[]>([])
+  const [placeId, setPlaceId] = useState('')
   const [moving, setMoving] = useState<Student | null>(null)
   const [quick, setQuick] = useState(0)
   const [quickCat, setQuickCat] = useState<Category>('ministry')
@@ -106,6 +111,7 @@ export function Home({ version, bump, onSettings, onBackup, userId, onOpenContac
   useEffect(() => {
     listContacts().then(setContacts).catch(() => setContacts([]))
     listStudents().then(setStudents).catch(() => setStudents([]))
+    listPlaces().then(setPlaces).catch(() => setPlaces([]))
   }, [version])
 
   // 月曆點點：黃色＝預計續訪、陶色＝預計上課（固定頻率會自動往後排）
@@ -133,7 +139,36 @@ export function Home({ version, bump, onSettings, onBackup, userId, onOpenContac
   const toStop = (c: Contact, kind: Stop['kind']): Stop => ({ id: c.id, name: c.name, address: c.address, area: c.area, lat: c.lat, lng: c.lng, geo_source: c.geo_source, kind })
   const studyContacts = dueStudents.map(st => contacts.find(c => c.id === st.contact_id)).filter((c): c is Contact => !!c)
   const stops = [...due.map(c => toStop(c, 'visit')), ...studyContacts.map(c => toStop(c, 'study'))]
-  const nearby = contacts.filter(c => c.status === 'active' && inVisitList(c, byContact.get(c.id)) && !stops.some(s => s.id === c.id)).map(c => toStop(c, 'visit'))
+  // 這天的傳道地點（一天可能有上午、下午兩個，點選要看哪一個）
+  const placeOf = (e: Entry) => e.category === 'ministry' ? places.find(p => p.entry_id === e.id) ?? null : null
+  const dayPlaces = dayEntries.map(placeOf).filter((p): p is EntryPlace => !!p)
+  const dayPlace = dayPlaces.find(p => p.entry_id === placeId) ?? dayPlaces[0] ?? null
+  const shortPlace = (t: string) => { const a = parseArea(t); const i = a ? t.indexOf(a) : -1; return i > 0 ? t.slice(i) : t }
+
+  /** 存傳道前要去的人和排好的順序 */
+  async function arrange(entryId: string, before_ids: string[], fixed_order: string[]) {
+    const patch = (list: EntryPlace[]) => list.map(p => p.entry_id === entryId ? { ...p, before_ids, fixed_order } : p)
+    setPlaces(patch)
+    try { await updatePlace(entryId, { before_ids, fixed_order }); setPlaces(patch) }
+    catch (e) { toast(friendlyError(e), 'error') }
+  }
+  /** 把一位續訪排到選取的這天 */
+  async function scheduleVisit(id: string, note = ''): Promise<boolean> {
+    try {
+      await updateContact(id, { next_visit_date: selected })
+      toast(`已排 ${contacts.find(c => c.id === id)?.name ?? ''} ${labelDay(selected)}${note}續訪`)
+      bump()
+      return true
+    } catch (e) { toast(friendlyError(e), 'error'); return false }
+  }
+  async function addNearby(c: Contact, when: 'before' | 'after') {
+    if (!dayPlace) return
+    const ids = dayPlace.before_ids.filter(x => x !== c.id)
+    if (when === 'before') ids.push(c.id)
+    if (ids.length !== dayPlace.before_ids.length) await arrange(dayPlace.entry_id, ids, dayPlace.fixed_order)
+    await scheduleVisit(c.id, when === 'before' ? ' 傳道前' : ' 傳道後')
+  }
+  const nearby = contacts.filter(c => c.status === 'active' && inVisitList(c, byContact.get(c.id)) && !stops.some(s => s.id === c.id)).map(c => ({ ...toStop(c, 'visit'), next: c.next_visit_date }))
 
   async function cancelExtra(st: Student) {
     try {
@@ -270,9 +305,12 @@ export function Home({ version, bump, onSettings, onBackup, userId, onOpenContac
             {dayEntries.map(e => (
               <li key={e.id} className="flex items-center gap-2">
                 <button onClick={() => setSheet({ open: true, editing: e })} className="flex min-w-0 flex-1 items-center justify-between gap-3 py-3 text-left">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Tag e={e} />
-                    <span className="truncate text-muted">{e.notes || (e.category === 'ministry' ? '傳道' : '')}</span>
+                  <span className="min-w-0">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Tag e={e} />
+                      <span className="truncate text-muted">{e.notes || (e.category === 'ministry' ? '傳道' : '')}</span>
+                    </span>
+                    {placeOf(e) && <span className="mt-0.5 flex items-start gap-1 text-sm text-caramel"><MapPin size={14} className="mt-[3px] shrink-0" /><span className="line-clamp-2">{shortPlace(placeOf(e)!.place)}</span></span>}
                   </span>
                   <span className={`tnum flex shrink-0 items-center gap-2 ${catStyle(e.category).text} ${e.planned ? 'opacity-80' : 'font-semibold'}`}>{fmtLong(e.duration_minutes)}<Pencil size={14} className="text-caramel-light" /></span>
                 </button>
@@ -323,7 +361,7 @@ export function Home({ version, bump, onSettings, onBackup, userId, onOpenContac
                   <MapPin size={16} className="shrink-0 text-mustard" />
                   <span className="min-w-0">
                     <b className="block truncate">{c.name}</b>
-                    <span className="tnum block truncate text-xs text-muted">{c.area ? `${c.area}・` : ''}{c.last_visit_date ? `上次 ${labelDay(c.last_visit_date)}${c.last_not_home ? '（不在家）' : ''}` : c.first_contact_date ? `第一次 ${labelDay(c.first_contact_date)}` : '還沒有拜訪紀錄'}</span>
+                    <span className="tnum block truncate text-xs text-muted">{dayPlace && <span className="text-caramel">{dayPlace.before_ids.includes(c.id) ? '傳道前' : '傳道後'}・</span>}{c.area ? `${c.area}・` : ''}{c.last_visit_date ? `上次 ${labelDay(c.last_visit_date)}${c.last_not_home ? '（不在家）' : ''}` : c.first_contact_date ? `第一次 ${labelDay(c.first_contact_date)}` : '還沒有拜訪紀錄'}</span>
                   </span>
                 </button>
                 {selected <= today ? (
@@ -336,7 +374,19 @@ export function Home({ version, bump, onSettings, onBackup, userId, onOpenContac
           </div>
         )}
 
-        {selected >= today && stops.length > 0 && (
+        {selected >= today && dayPlaces.length > 1 && (
+          <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3" aria-label="選擇傳道地點">
+            {dayPlaces.map(p => (
+              <button key={p.entry_id} onClick={() => setPlaceId(p.entry_id)} className={`h-9 max-w-full truncate rounded-full border px-3 text-sm ${p === dayPlace ? 'border-sage-deep bg-sage-deep text-white' : 'border-line text-muted'}`}>{shortPlace(p.place)}</button>
+            ))}
+          </div>
+        )}
+        {/* 在這天之前就已經排好要去的人，不重複推薦（「看全部」裡還是看得到） */}
+        {selected >= today && dayPlace && (
+          <NearbyVisits place={dayPlace} contacts={contacts.filter(c => nearby.some(n => n.id === c.id) && !(c.next_visit_date && c.next_visit_date >= today && c.next_visit_date < selected))} onOpen={onOpenContact} onAdd={addNearby} onMore={() => setScheduling('contacts')} />
+        )}
+
+        {selected >= today && (stops.length > 0 || dayPlace) && (
           <button onClick={() => setRouting(true)} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-sage-deep text-sm font-bold text-sage-deep">
             <Navigation size={16} />{isToday ? '排今天的路線' : '排這天的路線'}
           </button>
@@ -351,10 +401,10 @@ export function Home({ version, bump, onSettings, onBackup, userId, onOpenContac
             </button>
           </>
         ) : (
-          <button onClick={() => setSheet({ open: true, editing: null })} className="mt-2 h-10 w-full text-sm text-sage-deep">加上備註再記錄</button>
+          <button onClick={() => setSheet({ open: true, editing: null })} className="mt-2 h-10 w-full text-sm text-sage-deep">加上備註、傳道地點再記錄</button>
         )}
         {selected >= today && (
-          <button onClick={() => setScheduling(true)} data-tour="schedule" className="mt-2 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line text-sm text-caramel">
+          <button onClick={() => setScheduling('students')} data-tour="schedule" className="mt-2 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line text-sm text-caramel">
             <CalendarPlus size={16} />排續訪／聖經課程
           </button>
         )}
@@ -400,12 +450,13 @@ export function Home({ version, bump, onSettings, onBackup, userId, onOpenContac
       </div>
 
       <RescheduleSheet student={moving} from={selected} onClose={() => setMoving(null)} onSaved={bump} />
-      <RouteSheet open={routing} title={`${isToday ? '今天' : labelDay(selected)}的路線`} stops={stops} others={nearby} onClose={() => setRouting(false)} />
-      <ScheduleSheet open={scheduling} date={selected} students={students} contacts={contacts} onClose={() => setScheduling(false)} onSaved={bump} />
+      <RouteSheet open={routing} title={`${isToday ? '今天' : labelDay(selected)}的路線`} live={isToday} dayLabel={labelDay(selected)} place={dayPlace} stops={stops} others={nearby} onClose={() => setRouting(false)}
+        onSchedule={id => scheduleVisit(id)} onArrange={(b, f) => { if (dayPlace) void arrange(dayPlace.entry_id, b, f) }} />
+      <ScheduleSheet open={scheduling !== false} first={scheduling || 'students'} place={dayPlace} date={selected} students={students} contacts={contacts} onClose={() => setScheduling(false)} onSaved={bump} />
       <NotHomeSheet contact={notHome} date={selected} onClose={() => setNotHome(null)} onSaved={bump} />
       <ReportSheet open={reportOpen} initial={lastMonth} userId={userId} onClose={() => setReportOpen(false)} onChanged={bump} />
       <EntrySheet open={sheet.open} date={selected} editing={sheet.editing} confirming={sheet.confirming}
-        onClose={() => setSheet({ open: false, editing: null })} onSaved={onSaved} />
+        onClose={() => setSheet({ open: false, editing: null })} onSaved={onSaved} onRefresh={bump} />
     </div>
   )
 }

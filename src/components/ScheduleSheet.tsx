@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Sheet } from './Sheet'
 import { BookOpen, MapPin, Check } from './icons'
 import { inVisitList, setExtra, type Student } from '../data/students'
@@ -7,6 +7,9 @@ import { projectedDates, isRegular } from '../lib/schedule'
 import { RescheduleSheet } from './RescheduleSheet'
 import { fromKey, toKey } from '../lib/dates'
 import { labelDay, todayKey } from '../lib/dates'
+import { placeArea, placePos, type EntryPlace } from '../data/places'
+import { byNear, nearness } from '../lib/route'
+import { fmtDistance } from '../lib/geo'
 import { friendlyError } from '../lib/errors'
 import { useToast } from './Toast'
 
@@ -17,19 +20,24 @@ function Address({ address, area }: { address?: string | null; area?: string | n
 }
 
 /** 在月曆某一天排聖經課程或續訪 */
-export function ScheduleSheet({ open, date, students, contacts, onClose, onSaved }: {
-  open: boolean; date: string; students: Student[]; contacts: Contact[]; onClose: () => void; onSaved: () => void
+export function ScheduleSheet({ open, date, first, place, students, contacts, onClose, onSaved }: {
+  /** first：打開時先看哪一欄；place：這天的傳道地點（有的話續訪依遠近排） */
+  open: boolean; date: string; first: 'students' | 'contacts'; place: EntryPlace | null; students: Student[]; contacts: Contact[]; onClose: () => void; onSaved: () => void
 }) {
   const toast = useToast()
   const today = todayKey()
   const [tab, setTab] = useState<'students' | 'contacts'>('students')
   const [busy, setBusy] = useState('')
+  useEffect(() => { if (open) setTab(first) }, [open, first])
   const [ask, setAsk] = useState<{ s: Student; near: string } | null>(null)
   const [move, setMove] = useState<{ s: Student; from: string } | null>(null)
   // 只列進行中的；聖經學生不放進續訪這一欄，除非已經「轉回續訪」
   const active = students.filter(s => s.status === 'active')
   const byContact = new Map(students.map(s => [s.contact_id, s]))
+  const pos = placePos(place), area = placeArea(place)
   const visits = contacts.filter(c => c.status === 'active' && inVisitList(c, byContact.get(c.id)))
+    .map(c => ({ c, ...nearness(pos, area, c) }))
+  if (place) visits.sort(byNear)
 
   /** 固定頻率的學生：找這天前後一週內原本排的課，問是多加一次還是改期 */
   function nearRegular(s: Student): string | null {
@@ -78,12 +86,12 @@ export function ScheduleSheet({ open, date, students, contacts, onClose, onSaved
             </li>
           )
         })}
-        {tab === 'contacts' && visits.map(c => {
+        {tab === 'contacts' && visits.map(({ c, d }) => {
           const already = c.next_visit_date === date
           return (
             <li key={c.id}>
               <button disabled={already || !!busy} onClick={() => pickContact(c)} className="flex w-full items-center justify-between gap-3 py-3 text-left disabled:opacity-60">
-                <span className="min-w-0"><b className="block truncate">{c.name}</b><Address address={c.address} area={c.area} /><span className="block text-xs text-muted">{already ? '' : c.next_visit_date ? `目前排在 ${labelDay(c.next_visit_date)}，會改到這天` : '還沒排下次'}</span></span>
+                <span className="min-w-0"><b className="block truncate">{c.name}</b><Address address={c.address} area={c.area} />{Number.isFinite(d) && <span className="tnum block text-xs text-sage-deep">離傳道地點約 {fmtDistance(d)}</span>}<span className="block text-xs text-muted">{already ? '' : c.next_visit_date ? `目前排在 ${labelDay(c.next_visit_date)}，會改到這天` : '還沒排下次'}</span></span>
                 {already ? <span className="flex shrink-0 items-center gap-1 text-sm text-mustard"><Check size={15} />這天已排</span> : <span className="shrink-0 rounded-lg bg-[#F5ECD6] px-3 py-1.5 text-sm text-[#9A7524]">{busy === c.id ? '排入中…' : '排這天'}</span>}
               </button>
             </li>
