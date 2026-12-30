@@ -5,7 +5,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
 const key = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const ago = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return key(d) }
 
-const db: Record<string, Row[]> = { entry_places: [], bible_students: [], study_sessions: [], contacts: [], contact_visits: [], ministry_entries: [], service_year_goals: [], monthly_reports: [], profiles: [{ id: 'preview-user', display_name: '', last_backup_at: null, created_at: new Date(Date.now() - 400 * 864e5).toISOString() }] }
+const db: Record<string, Row[]> = { goal_changes: [], entry_places: [], bible_students: [], study_sessions: [], contacts: [], contact_visits: [], ministry_entries: [], service_year_goals: [], monthly_reports: [], profiles: [{ id: 'preview-user', display_name: '', last_backup_at: null, created_at: new Date(Date.now() - 400 * 864e5).toISOString() }] }
 const ahead = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return key(d) }
 if (mode !== 'empty') {
   const notes = ['上午挨家挨戶', '下午續訪', '公共見證', '', '電話見證', '寫信']
@@ -113,7 +113,7 @@ class Q implements PromiseLike<any> {
   single() { return this }
   private run() {
     // #nosql：模擬還沒執行最新 SQL 的狀態
-    if (mode === 'nosql' && this.table === 'entry_places') return { data: null, error: { code: 'PGRST205', message: 'missing' } }
+    if (mode === 'nosql' && ['entry_places', 'goal_changes'].includes(this.table)) return { data: null, error: { code: 'PGRST205', message: 'missing' } }
     const rows = db[this.table]
     if (this.op === 'insert') {
       const list = Array.isArray(this.payload) ? this.payload : [this.payload]

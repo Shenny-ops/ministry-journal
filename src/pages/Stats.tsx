@@ -3,7 +3,10 @@ import { ChevronLeft, ChevronRight, Pencil } from '../components/icons'
 import { useEntries } from '../hooks/useEntries'
 import { monthKey, serviceYearMonths, serviceYearOf, serviceYearRange, todayKey } from '../lib/dates'
 import { fmtLong, fmtParts } from '../lib/time'
-import { getGoal, saveGoal, type Goal } from '../data/goals'
+import { getGoal, listGoalChanges, saveGoal, saveGoalChange, type Goal, type GoalChange } from '../data/goals'
+import { creditFlag, fmtH, goalSpans, spanLabel, sumGoals, yearGoals } from '../lib/goals'
+import { isMissingTable } from '../data/places'
+import { GoalSheet } from '../components/GoalSheet'
 import { isCredit, isLeave } from '../lib/categories'
 import { useToast } from '../components/Toast'
 import { ReportSheet } from '../components/ReportSheet'
@@ -19,13 +22,27 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
   const range = serviceYearRange(sy)
   const { entries, error, loading } = useEntries(range.from, range.to, version)
   const [goalRow, setGoalRow] = useState<Goal | null>(null)
-  const goal = goalRow?.goal_hours ?? null
-  const includeCredit = goalRow?.include_credit ?? false
+  const [changes, setChanges] = useState<GoalChange[]>([])
+  const [goalReady, setGoalReady] = useState(true)
   const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState('')
   const [report, setReport] = useState<{ y: number; m0: number } | null>(null)
 
-  useEffect(() => { setGoalRow(null); setEditing(false); getGoal(sy).then(setGoalRow).catch(() => {}) }, [sy, version])
+  useEffect(() => { setGoalRow(null); setEditing(false) }, [sy])
+  useEffect(() => {
+    let alive = true
+    getGoal(sy).then(g => { if (alive) setGoalRow(g) }).catch(() => {})
+    listGoalChanges().then(c => { if (alive) { setChanges(c); setGoalReady(true) } }).catch(e => { if (alive && isMissingTable(e)) setGoalReady(false) })
+    return () => { alive = false }
+  }, [sy, version])
+
+  // 每個月的目標：整年平均，或「從某個月開始每月幾小時」
+  const goals = useMemo(() => yearGoals(sy, goalRow, changes), [sy, goalRow, changes])
+  const goal = sumGoals(goals)
+  const includeCredit = creditFlag(sy, goalRow, changes)
+  /** 只有整年一個數字時，沿用原本的說明方式 */
+  const uniform = goals.every(g => g.source === 'annual')
+  /** 沒有設目標的月份不算進度 */
+  const inGoal = (k: string) => (goals.find(g => g.k === k)?.hours ?? 0) > 0
 
   // 全部從原始紀錄即時計算，不另外存年度總數
   const months = useMemo(() => serviceYearMonths(sy).map(({ y, m0 }) => {
@@ -44,41 +61,48 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
     }
   }), [entries, sy])
   const total = months.reduce((s, m) => s + m.min, 0)
-  const planTotal = months.reduce((s, m) => s + m.plan + (includeCredit ? m.planC : 0), 0)
+  const planTotal = months.filter(m => inGoal(m.k)).reduce((s, m) => s + m.plan + (includeCredit ? m.planC : 0), 0)
   const creditTotal = months.reduce((s, m) => s + m.credit, 0)
   const leaveTotal = months.reduce((s, m) => s + m.leave, 0)
-  const counted = total + (includeCredit ? creditTotal : 0)
+  const scoped = months.filter(m => inGoal(m.k))
+  const doneMin = scoped.reduce((s, m) => s + m.min, 0)
+  const doneCredit = scoped.reduce((s, m) => s + m.credit, 0)
+  const counted = doneMin + (includeCredit ? doneCredit : 0)
   const recorded = months.filter(m => m.min > 0)
   const avg = recorded.length ? Math.round(total / recorded.length) : 0
-  const max = Math.max(60, ...months.map(m => m.min + m.credit + m.leave + m.plan + m.planC + m.planL))
+  const max = Math.max(60, ...goals.map(g => uniform ? 0 : g.hours * 60), ...months.map(m => m.min + m.credit + m.leave + m.plan + m.planC + m.planL))
   const nowKey = todayKey().slice(0, 7)
   const tp = fmtParts(total)
 
   // 目標：剩下的月份＝本月到 8 月（含本月）
-  const leftMonths = months.filter(m => m.k >= nowKey).length
+  const leftMonths = months.filter(m => m.k >= nowKey && inGoal(m.k)).length
   const goalMin = goal ? goal * 60 : 0
-  const minPct = goalMin ? Math.min(100, (total / goalMin) * 100) : 0
-  const crPct = goalMin && includeCredit ? Math.min(100 - minPct, (creditTotal / goalMin) * 100) : 0
+  const minPct = goalMin ? Math.min(100, (doneMin / goalMin) * 100) : 0
+  const crPct = goalMin && includeCredit ? Math.min(100 - minPct, (doneCredit / goalMin) * 100) : 0
   const pct = minPct + crPct
   const planPct = goalMin ? Math.min(100 - pct, (planTotal / goalMin) * 100) : 0
   const remain = Math.max(0, goalMin - counted)
 
-  async function submitGoal() {
-    const n = draft.trim() === '' ? null : Math.round(Number(draft))
-    if (n !== null && (!Number.isFinite(n) || n <= 0 || n > 2000)) { toast('請輸入 1–2000 之間的時數', 'error'); return }
-    try {
-      const row = n ? { goal_hours: n, include_credit: includeCredit } : null
-      await saveGoal(sy, row); setGoalRow(row); setEditing(false); toast(n ? `目標設為 ${n} 小時` : '已清除目標')
-    }
-    catch (e) { toast(friendlyError(e), 'error') }
-  }
+  // 每月目標：這個月，以及到上個月為止和目標差多少
+  const monthOf = (k: string) => { const m = months.find(x => x.k === k); return m ? m.min + (includeCredit ? m.credit : 0) : 0 }
+  const thisGoal = sy === thisYear ? (goals.find(g => g.k === nowKey)?.hours ?? 0) * 60 : 0
+  const thisDone = monthOf(nowKey)
+  const thisPlan = (() => { const m = months.find(x => x.k === nowKey); return m ? m.plan + (includeCredit ? m.planC : 0) : 0 })()
+  const past = goals.filter(g => g.k < nowKey && g.hours > 0)
+  const diff = past.reduce((s, g) => s + monthOf(g.k) - g.hours * 60, 0)
 
   async function toggleCredit() {
-    if (!goalRow) return
-    const prev = goalRow
-    const row = { ...goalRow, include_credit: !goalRow.include_credit }
-    setGoalRow(row)
-    try { await saveGoal(sy, row) } catch (e) { setGoalRow(prev); toast(friendlyError(e), 'error') }
+    const on = !includeCredit
+    const start = `${sy}-09`
+    const mine = changes.filter(c => c.month >= start && c.month <= `${sy + 1}-08`)
+    const before = { goalRow, changes }
+    try {
+      if (goalRow) { const row = { ...goalRow, include_credit: on }; setGoalRow(row); await saveGoal(sy, row) }
+      // 只改這個年度的設定；沿用以前設定的年度，從 9 月開一筆新的，過去年度才不會跟著變
+      const rows = mine.length ? mine.map(c => ({ ...c, include_credit: on })) : goalRow ? [] : [{ month: start, hours: goals[0].hours, include_credit: on }]
+      setChanges(cs => [...cs.filter(c => !rows.some(r => r.month === c.month)), ...rows])
+      for (const r of rows) await saveGoalChange(r)
+    } catch (e) { setGoalRow(before.goalRow); setChanges(before.changes); toast(friendlyError(e), 'error') }
   }
 
   return (
@@ -123,24 +147,14 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
       <section className="mt-6 rounded-2xl bg-card p-4" data-tour="goal">
         <div className="flex items-center justify-between">
           <p className="font-bold">年度目標</p>
-          {!editing && (
-            <button onClick={() => { setDraft(goal ? String(goal) : ''); setEditing(true) }} className="flex h-9 items-center gap-1 px-2 text-sm text-sage-deep">
-              <Pencil size={14} />{goal ? '修改' : '設定目標'}
-            </button>
-          )}
+          <button onClick={() => setEditing(true)} className="flex h-9 items-center gap-1 px-2 text-sm text-sage-deep">
+            <Pencil size={14} />{goal ? '調整' : '設定目標'}
+          </button>
         </div>
-        {editing ? (
-          <form onSubmit={e => { e.preventDefault(); submitGoal() }} className="mt-3 flex items-center gap-2">
-            <input autoFocus inputMode="numeric" value={draft} onChange={e => setDraft(e.target.value.replace(/[^\d]/g, ''))} placeholder="例如 600"
-              className="tnum h-11 w-28 rounded-xl border border-line bg-white/70 px-3 text-center" />
-            <span className="text-muted">小時</span>
-            <button type="button" onClick={() => setEditing(false)} className="ml-auto h-11 rounded-xl px-3 text-muted">取消</button>
-            <button className="h-11 rounded-xl bg-sage-deep px-4 font-bold text-white">儲存</button>
-          </form>
-        ) : goal ? (
+        {goal ? (
           <>
             <div className="mt-3 flex items-baseline justify-between">
-              <span className="tnum"><b className="text-2xl text-sage-deep">{h1(counted)}</b><span className="text-muted"> / {goal} 小時</span></span>
+              <span className="tnum"><b className="text-2xl text-sage-deep">{h1(counted)}</b><span className="text-muted"> / {fmtH(goal)} 小時</span></span>
               <span className="tnum text-sm text-muted">{Math.floor(pct)}%</span>
             </div>
             <div className="mt-2 flex h-3 overflow-hidden rounded-full bg-paper">
@@ -148,19 +162,38 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
               <div className="h-full bg-terracotta" style={{ width: `${crPct}%` }} />
               <div className="h-full bg-sage/40" style={{ width: `${planPct}%` }} />
             </div>
-            <p className="tnum mt-2 text-sm leading-relaxed text-muted">
+            {!uniform && (
+              <>
+                <p className="tnum mt-2 text-xs text-muted">{goalSpans(goals).filter(g => g.source !== 'none').map(g => g.hours ? `${spanLabel(g)}每月 ${fmtH(g.hours)}` : `${spanLabel(g)}不設目標`).join('・')}</p>
+                {thisGoal > 0 && (
+                  <div className="mt-3 border-t border-line pt-3" data-testid="this-month">
+                    <div className="tnum flex items-baseline justify-between text-sm"><span className="font-bold">這個月</span><span><b className="text-lg text-sage-deep">{h1(thisDone)}</b><span className="text-muted"> / {h1(thisGoal)} 小時</span></span></div>
+                    <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-paper">
+                      <div className="h-full bg-sage-deep" style={{ width: `${Math.min(100, (thisDone / thisGoal) * 100)}%` }} />
+                      <div className="h-full bg-sage/40" style={{ width: `${Math.min(100 - Math.min(100, (thisDone / thisGoal) * 100), (thisPlan / thisGoal) * 100)}%` }} />
+                    </div>
+                    <p className="tnum mt-1.5 text-sm leading-relaxed text-muted">{thisDone >= thisGoal ? '這個月的目標已經達成了。' : <>還差 {h1(thisGoal - thisDone)} 小時{thisPlan > 0 && `，已規劃 ${h1(thisPlan)} 小時，預計會到 ${h1(thisDone + thisPlan)} 小時`}。</>}</p>
+                  </div>
+                )}
+                <p className="tnum mt-3 border-t border-line pt-3 text-sm leading-relaxed text-muted">
+                  {past.length > 0 && <>到 {Number(past[past.length - 1].k.slice(5))} 月底，{Math.abs(diff) < 6 ? '剛好跟上目標' : `比目標${diff > 0 ? '多' : '少'} ${h1(Math.abs(diff))} 小時`}{diff <= -6 && leftMonths > 0 && `；平均分到接下來 ${leftMonths} 個月，每個月多約 ${h1(-diff / leftMonths)} 小時`}。</>}
+                  {remain === 0 ? '已經達成今年的目標了。' : past.length === 0 ? `整年還差 ${h1(remain)} 小時。` : ''}
+                </p>
+              </>
+            )}
+            {uniform && <p className="tnum mt-2 text-sm leading-relaxed text-muted">
               {remain === 0 ? '已經達成今年的目標了。'
                 : sy === thisYear && leftMonths > 0 ? <>還差 {h1(remain)} 小時，接下來 {leftMonths} 個月（含本月）平均每月約 {Math.ceil(remain / 60 / leftMonths)} 小時。</>
                 : <>還差 {h1(remain)} 小時。</>}
               {planTotal > 0 && remain > 0 && <><br />加上已規劃的 {h1(planTotal)} 小時，預計會到 {h1(counted + planTotal)} 小時。</>}
-            </p>
+            </p>}
             <label className="mt-3 flex items-center gap-2.5 border-t border-line pt-3 text-sm">
               <input type="checkbox" checked={includeCredit} onChange={toggleCredit} className="h-5 w-5 accent-[#6F7761]" />
-              <span>目標進度也算入折抵時數{includeCredit && creditTotal > 0 && <span className="tnum block text-xs text-muted">傳道 {h1(total)}＋折抵 {h1(creditTotal)} 小時</span>}</span>
+              <span>目標進度也算入折抵時數{includeCredit && doneCredit > 0 && <span className="tnum block text-xs text-muted">傳道 {h1(doneMin)}＋折抵 {h1(doneCredit)} 小時</span>}</span>
             </label>
           </>
         ) : (
-          <p className="mt-1 text-sm text-muted">想要的話可以填一個年度目標時數，這裡會幫你算進度。</p>
+          <p className="mt-1 text-sm text-muted">想要的話可以填整年或每月的目標，這裡會幫你算進度。中途改變也可以。</p>
         )}
       </section>
 
@@ -171,7 +204,8 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
             <div key={m.k} className="contents">
               <button onClick={() => m.k <= nowKey && setReport({ y: m.y, m0: m.m0 })} disabled={m.k > nowKey}
                 className={`tnum h-8 text-left ${m.k === nowKey ? 'font-bold text-sage-deep' : 'text-muted'} ${m.k <= nowKey ? 'underline decoration-line decoration-dotted underline-offset-4' : ''}`}>{m.m0 + 1} 月</button>
-              <div className="flex h-6 overflow-hidden rounded-md bg-card">
+              <div className="relative flex h-6 overflow-hidden rounded-md bg-card">
+                {!uniform && inGoal(m.k) && <i aria-label={`目標 ${fmtH(goals.find(g => g.k === m.k)!.hours)} 小時`} className="absolute inset-y-0 z-10 w-0.5 bg-caramel" style={{ left: `calc(${((goals.find(g => g.k === m.k)!.hours * 60) / max) * 100}% - 2px)` }} />}
                 <div className={`h-full ${m.k === nowKey ? 'bg-sage-deep' : 'bg-sage'}`} style={{ width: `${(m.min / max) * 100}%` }} />
                 <div className="h-full bg-terracotta/80" style={{ width: `${(m.credit / max) * 100}%` }} />
                 <div className="h-full bg-sage/30" style={{ width: `${(m.plan / max) * 100}%` }} />
@@ -187,7 +221,8 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
             </div>
           ))}
         </div>
-        <p className="mt-3 flex justify-end gap-4 text-xs text-muted">
+        <p className="mt-3 flex flex-wrap justify-end gap-x-4 gap-y-1 text-xs text-muted">
+          {!uniform && goal > 0 && <span className="flex items-center gap-1.5"><i className="inline-block h-3 w-0.5 bg-caramel" />目標</span>}
           <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-sage" />傳道</span>
           <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-terracotta/80" />折抵</span>
           <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-stone/60" />休假</span>
@@ -202,6 +237,7 @@ export function Stats({ version, bump, userId }: { version: number; bump: () => 
       </section>
 
       </div>
+      <GoalSheet open={editing} sy={sy} annual={goalRow} changes={changes} ready={goalReady} credit={includeCredit} onClose={() => setEditing(false)} onSaved={bump} />
       <ReportSheet open={report !== null} initial={report ?? { y: 2000, m0: 0 }} userId={userId} onClose={() => setReport(null)} onChanged={bump} />
 
       <p className="mt-8 rounded-xl bg-card p-3 text-xs leading-relaxed text-muted">

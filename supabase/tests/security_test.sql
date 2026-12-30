@@ -38,6 +38,17 @@ select pg_temp.expect_ok('設定年度目標', $q$insert into service_year_goals
 select pg_temp.expect_ok('修改年度目標（upsert）', $q$insert into service_year_goals (service_year, goal_hours, include_credit) values (2026, 400, true) on conflict (user_id, service_year) do update set goal_hours = excluded.goal_hours, include_credit = excluded.include_credit$q$);
 select pg_temp.expect_rows('目標只有一筆且為 400', $q$select 1 from service_year_goals where goal_hours = 400$q$, 1);
 select pg_temp.expect_fail('目標 0 小時被擋', $q$insert into service_year_goals (service_year, goal_hours) values (2027, 0)$q$);
+
+-- 每月目標（013）
+select pg_temp.expect_ok('從三月開始每月 100 小時', $q$insert into goal_changes (from_month, month_hours) values ('2027-03-01', 100)$q$);
+select pg_temp.expect_ok('同一個月再改（upsert）', $q$insert into goal_changes (from_month, month_hours, include_credit) values ('2027-03-01', 70.5, true) on conflict (user_id, from_month) do update set from_month = excluded.from_month, month_hours = excluded.month_hours, include_credit = excluded.include_credit$q$);
+select pg_temp.expect_rows('同一個月只有一筆', $q$select 1 from goal_changes where month_hours = 70.5 and include_credit$q$, 1);
+select pg_temp.expect_ok('0 代表之後不設目標', $q$insert into goal_changes (from_month, month_hours) values ('2027-09-01', 0)$q$);
+select pg_temp.expect_fail('不是 1 號被擋', $q$insert into goal_changes (from_month, month_hours) values ('2027-04-02', 50)$q$);
+select pg_temp.expect_fail('負的目標被擋', $q$insert into goal_changes (from_month, month_hours) values ('2027-05-01', -1)$q$);
+select pg_temp.expect_fail('超過一個月的時數被擋', $q$insert into goal_changes (from_month, month_hours) values ('2027-05-01', 745)$q$);
+select pg_temp.expect_fail('每月目標不能冒名別人', $q$insert into goal_changes (user_id, from_month, month_hours) values ('22222222-2222-2222-2222-222222222222', '2027-05-01', 50)$q$);
+select pg_temp.expect_fail('每月目標不能改 user_id', $q$update goal_changes set user_id = '22222222-2222-2222-2222-222222222222'$q$);
 select pg_temp.expect_rows('本人讀得到自己的 profile', $q$select 1 from profiles$q$, 1);
 select pg_temp.expect_ok('本人改名字', $q$update profiles set display_name = '心萱'$q$);
 select pg_temp.expect_ok('本人記錄備份時間', $q$update profiles set last_backup_at = now()$q$);
@@ -104,6 +115,8 @@ select pg_temp.expect_ok('月報告聖經學生可以留空（自動計算）', 
 -- 其他帳號
 set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
 select pg_temp.expect_rows('別人讀不到我的紀錄', $q$select 1 from ministry_entries$q$, 0);
+select pg_temp.expect_rows('別人讀不到我的每月目標', $q$select 1 from goal_changes$q$, 0);
+update goal_changes set month_hours = 1; delete from goal_changes;
 select pg_temp.expect_rows('別人讀不到我的目標', $q$select 1 from service_year_goals$q$, 0);
 select pg_temp.expect_rows('別人讀不到我的月報告', $q$select 1 from monthly_reports$q$, 0);
 select pg_temp.expect_rows('別人讀不到我的續訪', $q$select 1 from contacts$q$, 0);
@@ -129,6 +142,8 @@ update profiles set last_backup_at = null where id = '11111111-1111-1111-1111-11
 reset request.jwt.claim.sub; set role anon;
 select pg_temp.expect_rows('未登入讀不到紀錄', $q$select 1 from ministry_entries$q$, 0);
 select pg_temp.expect_fail('未登入不能新增', $q$insert into ministry_entries (entry_date, duration_minutes) values (current_date, 60)$q$);
+select pg_temp.expect_rows('未登入讀不到每月目標', $q$select 1 from goal_changes$q$, 0);
+select pg_temp.expect_fail('未登入不能新增每月目標', $q$insert into goal_changes (from_month, month_hours) values ('2027-05-01', 50)$q$);
 select pg_temp.expect_rows('未登入讀不到傳道地點', $q$select 1 from entry_places$q$, 0);
 select pg_temp.expect_fail('未登入不能新增傳道地點', $q$insert into entry_places (entry_id, place) values ('aaaaaaaa-0000-0000-0000-000000000001', 'x')$q$);
 select pg_temp.expect_rows('未登入讀不到 profiles', $q$select 1 from profiles$q$, 0);
@@ -140,6 +155,7 @@ select pg_temp.expect_fail('沒有登入身分時不能刪帳號', $q$select pub
 reset role;
 select pg_temp.expect_rows('別人改不到我的時間', $q$select 1 from ministry_entries where id = 'aaaaaaaa-0000-0000-0000-000000000001' and duration_minutes = 120$q$, 1);
 select pg_temp.expect_rows('別人刪不到我的紀錄', $q$select 1 from ministry_entries where user_id = '11111111-1111-1111-1111-111111111111'$q$, 6);
+select pg_temp.expect_rows('別人改不到也刪不到我的每月目標', $q$select 1 from goal_changes where month_hours in (70.5, 0)$q$, 2);
 select pg_temp.expect_rows('別人刪不到我的目標', $q$select 1 from service_year_goals$q$, 1);
 select pg_temp.expect_rows('別人刪不到我的月報告', $q$select 1 from monthly_reports$q$, 2);
 select pg_temp.expect_rows('別人改不到我的備份時間', $q$select 1 from profiles where last_backup_at is not null$q$, 1);
@@ -149,7 +165,7 @@ select pg_temp.expect_rows('別人改不到刪不到我的學生', $q$select 1 f
 select pg_temp.expect_rows('別人刪不到我的課程紀錄', $q$select 1 from study_sessions$q$, 2);
 select pg_temp.expect_rows('別人改不到也刪不到我的傳道地點', $q$select 1 from entry_places where place like '桃園市%' and cardinality(before_ids) = 1$q$, 1);
 select pg_temp.expect_rows('別人改不到我的名字', $q$select 1 from profiles where display_name = '心萱'$q$, 1);
-select pg_temp.expect_rows('RLS 全部開啟', $q$select 1 from pg_class where relname in ('profiles','ministry_entries','service_year_goals','monthly_reports','contacts','contact_visits','bible_students','study_sessions','entry_places') and relrowsecurity$q$, 9);
+select pg_temp.expect_rows('RLS 全部開啟', $q$select 1 from pg_class where relname in ('profiles','ministry_entries','service_year_goals','monthly_reports','contacts','contact_visits','bible_students','study_sessions','entry_places','goal_changes') and relrowsecurity$q$, 10);
 select pg_temp.expect_rows('anon 沒有任何資料表權限', $q$select 1 from information_schema.role_table_grants where grantee = 'anon' and table_schema = 'public'$q$, 0);
 
 -- 刪除續訪對象：探訪紀錄一起刪除
@@ -177,7 +193,7 @@ reset role;
 set role authenticated; set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 select pg_temp.expect_ok('本人刪除帳號', $q$select public.delete_my_account()$q$);
 reset role;
-select pg_temp.expect_rows('刪帳號後不留任何紀錄', $q$select 1 from ministry_entries union all select 1 from service_year_goals union all select 1 from monthly_reports union all select 1 from contacts union all select 1 from contact_visits union all select 1 from bible_students union all select 1 from study_sessions union all select 1 from entry_places union all select 1 from profiles where id = '11111111-1111-1111-1111-111111111111'$q$, 0);
+select pg_temp.expect_rows('刪帳號後不留任何紀錄', $q$select 1 from ministry_entries union all select 1 from service_year_goals union all select 1 from monthly_reports union all select 1 from contacts union all select 1 from contact_visits union all select 1 from bible_students union all select 1 from study_sessions union all select 1 from entry_places union all select 1 from goal_changes union all select 1 from profiles where id = '11111111-1111-1111-1111-111111111111'$q$, 0);
 select pg_temp.expect_rows('另一個帳號不受影響', $q$select 1 from auth.users where id = '22222222-2222-2222-2222-222222222222'$q$, 1);
 
 select (case when ok then 'PASS ' else 'FAIL ' end) || name from results;

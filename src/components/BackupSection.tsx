@@ -67,7 +67,7 @@ export function BackupSection({ userId, onRestored }: { userId: string; onRestor
     finally { setBusy('') }
   }
 
-  const add = plan ? plan.entries.length + plan.goals.length + plan.reports.length + plan.contacts.length + plan.visits.length + plan.students.length + plan.sessions.length + plan.places.length + (plan.name ? 1 : 0) : 0
+  const add = plan ? plan.entries.length + plan.goals.length + plan.reports.length + plan.contacts.length + plan.visits.length + plan.students.length + plan.sessions.length + plan.places.length + plan.changes.length + (plan.name ? 1 : 0) : 0
   const lastText = last ? new Date(last).toLocaleDateString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' }) : '還沒有備份過'
 
   return (
@@ -98,7 +98,7 @@ export function BackupSection({ userId, onRestored }: { userId: string; onRestor
       )}
       {plan && add > 0 && (
         <Confirm open
-          text={`將會新增：${plan.entries.length} 筆紀錄${plan.goals.length ? `、${plan.goals.length} 個年度目標` : ''}${plan.reports.length ? `、${plan.reports.length} 份月報告` : ''}${plan.contacts.length ? `、${plan.contacts.length} 位續訪` : ''}${plan.visits.length ? `、${plan.visits.length} 次探訪紀錄` : ''}${plan.students.length ? `、${plan.students.length} 位聖經學生` : ''}${plan.sessions.length ? `、${plan.sessions.length} 次課程紀錄` : ''}${plan.places.length ? `、${plan.places.length} 個傳道地點` : ''}${plan.name ? '、報告名字' : ''}。\n已經有的 ${plan.existing.entries} 筆紀錄不會變動。要還原嗎？`}
+          text={`將會新增：${plan.entries.length} 筆紀錄${plan.goals.length ? `、${plan.goals.length} 個年度目標` : ''}${plan.changes.length ? `、${plan.changes.length} 個每月目標` : ''}${plan.reports.length ? `、${plan.reports.length} 份月報告` : ''}${plan.contacts.length ? `、${plan.contacts.length} 位續訪` : ''}${plan.visits.length ? `、${plan.visits.length} 次探訪紀錄` : ''}${plan.students.length ? `、${plan.students.length} 位聖經學生` : ''}${plan.sessions.length ? `、${plan.sessions.length} 次課程紀錄` : ''}${plan.places.length ? `、${plan.places.length} 個傳道地點` : ''}${plan.name ? '、報告名字' : ''}。\n已經有的 ${plan.existing.entries} 筆紀錄不會變動。要還原嗎？`}
           okLabel={busy ? '還原中…' : '還原'} tone="ok" onOk={restore} onCancel={() => setPlan(null)} />
       )}
     </section>

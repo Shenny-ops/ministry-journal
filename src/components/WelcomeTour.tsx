@@ -57,7 +57,7 @@ function buildSteps(standalone: boolean, isIOS: boolean): Step[] {
     { view: 'students', target: '[data-tour="nav-students"]', title: '聖經學生', body: '學生的進度、每次課程紀錄、接下來的上課日。固定頻率會自動排課，可以請假或改期（只改這次，或之後都改）。' },
     { view: 'students', target: '[data-tour="add-student"]', title: '新增學生', body: '如果這位原本在續訪名單裡，到他的續訪頁按「轉成聖經學生」，之後就只在這裡管理，探訪紀錄都會保留。課程結束後還想繼續拜訪，可以按「轉回續訪」。' },
     { view: 'stats', target: '[data-tour="nav-stats"]', title: '統計', body: '傳道年度（9/1 到隔年 8/31）的累計時數和每月長條圖，過去的年度按左箭頭就能看。' },
-    { view: 'stats', target: '[data-tour="goal"]', title: '年度目標', body: '想要的話可以填一個目標時數，會算出還差多少、之後每月平均要幾小時。可以選擇要不要算入折抵。', example: '目標 600 小時' },
+    { view: 'stats', target: '[data-tour="goal"]', title: '年度目標', body: '想要的話可以填整年或每月的目標，會算出還差多少。中途改變的話，選從哪個月開始就好，之前的月份不會變。', example: '目標 600 小時' },
     { view: 'stats', target: '[data-tour="report"]', title: '每月報告', body: '每月 1 日首頁也會提醒。報告有名字、月份、時間、聖經學生（依上課紀錄自動帶入）、備註（折抵和休假），按「複製報告」就能貼到 LINE。' },
     { view: 'home', target: '[data-tour="nav-settings"]', title: '設定', body: '點這裡進設定，接下來看兩個重要的地方。' },
     { view: 'settings', target: '[data-tour="report-name"]', title: '報告上的名字', body: '填一次就會記住，每個月的報告都會用這個名字。' },
