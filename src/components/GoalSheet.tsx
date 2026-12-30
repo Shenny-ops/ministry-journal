@@ -74,6 +74,10 @@ export function GoalSheet({ open, sy, annual, changes, ready, credit, onClose, o
                   {s.source === 'annual' && <span className="block text-xs text-muted">整年 {annual?.goal_hours} 小時平均</span>}
                   {s.source === 'carry' && <span className="block text-xs text-muted">沿用 {ymLabel(s.from)}的設定</span>}
                 </span>
+                {/* 整年平均、沿用以前設定的月份：從這一段的第一個月改成每月目標 */}
+                {ready && (s.source === 'annual' || s.source === 'carry') && (
+                  <button onClick={() => edit(s.k, s.hours)} aria-label={`修改 ${spanLabel(s)}的目標`} className="mr-10 grid h-10 w-10 shrink-0 place-items-center text-caramel"><Pencil size={16} /></button>
+                )}
                 {s.source === 'month' && (
                   <span className="flex shrink-0">
                     <button onClick={() => edit(s.from, s.hours)} aria-label={`修改 ${ymLabel(s.from)}的目標`} className="grid h-10 w-10 place-items-center text-caramel"><Pencil size={16} /></button>
