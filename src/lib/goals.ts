@@ -50,3 +50,13 @@ export function creditFlag(sy: number, annual: Goal | null, changes: GoalChange[
   const last = [...changes].filter(c => c.month <= end).sort((a, b) => a.month.localeCompare(b.month)).pop()
   return last?.include_credit ?? false
 }
+
+/** 新年度要不要問「今年也一樣嗎」：今年還沒設過、去年有目標才問 */
+export type Renewal = { kind: 'month' | 'year'; hours: number; include_credit: boolean }
+export function renewal(sy: number, annualNow: Goal | null, annualPrev: Goal | null, changes: GoalChange[]): Renewal | null {
+  const start = `${sy}-09`
+  if (annualNow || changes.some(c => c.month >= start && c.month <= `${sy + 1}-08`)) return null
+  const last = changes.filter(c => c.month < start).sort((a, b) => a.month.localeCompare(b.month)).pop()
+  if (last) return last.hours > 0 ? { kind: 'month', hours: last.hours, include_credit: last.include_credit } : null
+  return annualPrev ? { kind: 'year', hours: annualPrev.goal_hours, include_credit: annualPrev.include_credit } : null
+}

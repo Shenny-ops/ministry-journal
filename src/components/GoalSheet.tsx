@@ -12,8 +12,11 @@ import { friendlyError } from '../lib/errors'
 const monthsFrom = (sy: number, count: number) => Array.from({ length: count }, (_, i) => { const d = new Date(sy, 8 + i, 1); return monthKey(d.getFullYear(), d.getMonth()) })
 
 /** 調整目標：從某個月開始每月幾小時，或整年一個數字 */
-export function GoalSheet({ open, sy, annual, changes, ready, credit, onClose, onSaved }: {
-  open: boolean; sy: number; annual: Goal | null; changes: GoalChange[]
+export function GoalSheet({ open, sy, startAt, annual, changes, ready, credit, onClose, onSaved }: {
+  open: boolean; sy: number
+  /** 預設從哪個月開始；沒給就是下個月 */
+  startAt?: string
+  annual: Goal | null; changes: GoalChange[]
   /** 013 SQL 執行過了沒 */
   ready: boolean
   credit: boolean; onClose: () => void; onSaved: () => void
@@ -36,7 +39,7 @@ export function GoalSheet({ open, sy, annual, changes, ready, credit, onClose, o
     const t = todayKey()
     const next = new Date(Number(t.slice(0, 4)), Number(t.slice(5, 7)), 1)
     const k = monthKey(next.getFullYear(), next.getMonth())
-    setMonth(options.includes(k) ? k : start)
+    setMonth(startAt ?? (options.includes(k) ? k : start))
     setHours(''); setYear(annual ? String(annual.goal_hours) : ''); setBusy(false); setRemoving(null)
     setTab(ready ? 'month' : 'year')
   }, [open, sy])

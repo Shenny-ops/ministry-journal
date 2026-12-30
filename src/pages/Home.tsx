@@ -10,6 +10,7 @@ import { fmtLong, fmtParts } from '../lib/time'
 import { CATEGORIES, catLabel, catShort, catStyle, isCredit, isLeave, type Category } from '../lib/categories'
 import { createEntry, listEntries, listPendingPlans, listRecent, updateEntry, type Entry } from '../data/entries'
 import { PendingPlans } from '../components/PendingPlans'
+import { YearGoalPrompt } from '../components/YearGoalPrompt'
 import { OverdueVisits } from '../components/OverdueVisits'
 import { NotHomeSheet } from '../components/NotHomeSheet'
 import { ScheduleSheet } from '../components/ScheduleSheet'
@@ -251,6 +252,8 @@ export function Home({ version, bump, onSettings, onBackup, userId, onOpenContac
           <ChevronRight size={18} className="shrink-0 text-sage-deep" />
         </button>
       )}
+
+      <YearGoalPrompt version={version} onChanged={bump} />
 
       <PendingPlans plans={pending} onChanged={bump} onEdit={e => setSheet({ open: true, editing: e, confirming: true })} />
 
