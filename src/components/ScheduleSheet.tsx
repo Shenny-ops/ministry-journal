@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Sheet } from './Sheet'
 import { BookOpen, MapPin, Check } from './icons'
 import { inVisitList, setExtra, type Student } from '../data/students'
@@ -19,6 +19,9 @@ function Address({ address, area }: { address?: string | null; area?: string | n
   return text ? <span className="block text-sm leading-snug break-words text-ink/75">{text}</span> : null
 }
 
+/** 「沒填地區」的篩選值（不會和真的地區名稱重複） */
+const NO_AREA = ''
+
 /** 在月曆某一天排聖經課程或續訪 */
 export function ScheduleSheet({ open, date, first, place, students, contacts, onClose, onSaved }: {
   /** first：打開時先看哪一欄；place：這天的傳道地點（有的話續訪依遠近排） */
@@ -28,7 +31,12 @@ export function ScheduleSheet({ open, date, first, place, students, contacts, on
   const today = todayKey()
   const [tab, setTab] = useState<'students' | 'contacts'>('students')
   const [busy, setBusy] = useState('')
-  useEffect(() => { if (open) setTab(first) }, [open, first])
+  /** 續訪只看哪一區；null＝全部 */
+  const [only, setOnly] = useState<string | null>(null)
+  // 篩選後名單變短時保留原本高度，地區按鈕才不會跟著往下跑
+  const listRef = useRef<HTMLUListElement>(null)
+  const [keepH, setKeepH] = useState(0)
+  useEffect(() => { if (open) { setTab(first); setOnly(null); setKeepH(0) } }, [open, first])
   const [ask, setAsk] = useState<{ s: Student; near: string } | null>(null)
   const [move, setMove] = useState<{ s: Student; from: string } | null>(null)
   // 只列進行中的；聖經學生不放進續訪這一欄，除非已經「轉回續訪」
@@ -38,6 +46,17 @@ export function ScheduleSheet({ open, date, first, place, students, contacts, on
   const visits = contacts.filter(c => c.status === 'active' && inVisitList(c, byContact.get(c.id)))
     .map(c => ({ c, ...nearness(pos, area, c) }))
   if (place) visits.sort(byNear)
+  const count = new Map<string, number>()
+  for (const { c } of visits) count.set(c.area ?? NO_AREA, (count.get(c.area ?? NO_AREA) ?? 0) + 1)
+  // 人數多的區排前面，沒填地區的放最後
+  const areas = [...count.entries()].sort((a, b) => Number(a[0] === NO_AREA) - Number(b[0] === NO_AREA) || b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'))
+  const picked = only !== null && count.has(only) ? only : null
+  const shown = picked === null ? visits : visits.filter(({ c }) => (c.area ?? NO_AREA) === picked)
+  function pickArea(a: string | null) {
+    if (picked === null) setKeepH(listRef.current?.offsetHeight ?? 0)
+    setOnly(a)
+  }
+  const chip = (on: boolean) => `tnum h-9 shrink-0 rounded-full border px-3.5 text-sm ${on ? 'border-mustard bg-[#F5ECD6] font-bold text-[#8A6A22]' : 'border-line'}`
 
   /** 固定頻率的學生：找這天前後一週內原本排的課，問是多加一次還是改期 */
   function nearRegular(s: Student): string | null {
@@ -74,7 +93,15 @@ export function ScheduleSheet({ open, date, first, place, students, contacts, on
         <button onClick={() => setTab('students')} className={`flex h-10 items-center justify-center gap-1.5 rounded-lg font-medium ${tab === 'students' ? 'bg-terracotta text-white' : 'text-muted'}`}><BookOpen size={16} />聖經課程</button>
         <button onClick={() => setTab('contacts')} className={`flex h-10 items-center justify-center gap-1.5 rounded-lg font-medium ${tab === 'contacts' ? 'bg-mustard text-white' : 'text-muted'}`}><MapPin size={16} />續訪</button>
       </div>
-      <ul className="mt-3 max-h-[50dvh] divide-y divide-line overflow-y-auto">
+      {tab === 'contacts' && count.size > 0 && !(count.size === 1 && count.has(NO_AREA)) && (
+        <div role="group" aria-label="篩選地區" className="-mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1 md:-mx-7 md:px-7">
+          <button onClick={() => pickArea(null)} aria-pressed={picked === null} className={chip(picked === null)}>全部 <span className="font-normal opacity-75">{visits.length}</span></button>
+          {areas.map(([a, n]) => (
+            <button key={a} onClick={() => pickArea(picked === a ? null : a)} aria-pressed={picked === a} className={chip(picked === a)}>{a || '沒填地區'} <span className="font-normal opacity-75">{n}</span></button>
+          ))}
+        </div>
+      )}
+      <ul ref={listRef} style={tab === 'contacts' && picked !== null && keepH ? { minHeight: keepH } : undefined} className="mt-3 max-h-[50dvh] divide-y divide-line overflow-y-auto">
         {tab === 'students' && active.map(s => {
           const already = projectedDates(s, date, date, today).length > 0
           return (
@@ -86,7 +113,7 @@ export function ScheduleSheet({ open, date, first, place, students, contacts, on
             </li>
           )
         })}
-        {tab === 'contacts' && visits.map(({ c, d }) => {
+        {tab === 'contacts' && shown.map(({ c, d }) => {
           const already = c.next_visit_date === date
           return (
             <li key={c.id}>
